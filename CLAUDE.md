@@ -69,6 +69,27 @@ Prisma Studio: `npm run prisma:studio`.
   It's bypassed only when `DISABLE_RATE_LIMIT=1`, which `playwright.config.ts` sets for its spawned
   dev server so the E2E suite's rapid, same-IP requests don't trip it. Never set that var in dev
   or production.
+- The client IP (`getClientIp`, `src/lib/http.ts`) is read **only** from the header named in
+  `TRUSTED_IP_HEADER` — one the hosting proxy overwrites, so the client can't forge it (Railway:
+  `x-real-ip`; confirm on the first deploy that it carries the real visitor IP and that a forged
+  value is overwritten). In production without the variable it returns `"unknown"` for everyone (no
+  header is trusted, the per-IP limit becomes one shared bucket). Outside production without it, the
+  first `X-Forwarded-For` value is used so dev and tests can simulate IPs. Because an IP can never
+  be fully trusted, every auth limit that matters also has a key **without the IP**: per e-mail on
+  login and forgot-password, per user id on reauth and change-password. Keep that rule when adding a
+  new limit.
+- The account e-mail is **not editable** (`profileSchema` accepts only `name`). Changing it without
+  re-checking the password and confirming the new address turned a stolen session into permanent
+  account takeover through "forgot password". Bring it back only with reauth + a confirmation link
+  sent to the new address + a notice to the old one, which needs a real e-mail provider.
+- In production, `emailService` is a `DisabledEmailService` that sends nothing and never logs the
+  recipient or the link. The reset link is a credential. The `DevEmailService` (link printed to the
+  console) is only for non-production.
+- Security headers (CSP, HSTS in prod, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy, and
+  `no-referrer` on `/reset-password`) live in `next.config.ts`. The CSP still allows
+  `'unsafe-inline'` scripts because of inline scripts in `src/app/layout.tsx` and `next-themes`. A
+  new external origin (CDN, analytics, fonts not served by `next/font`) has to be added there or
+  it will be blocked.
 - All user-facing error copy in login/forgot-password is intentionally generic to avoid account
   enumeration; registration is the one place that says "e-mail already registered" (accepted
   UX/security tradeoff, see the stage-1 prompt).
