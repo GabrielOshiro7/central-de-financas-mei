@@ -112,3 +112,28 @@ test.describe("configuracoes - alterar senha", () => {
     await otherContext.close();
   });
 });
+
+// Seguranca, fase 1: a troca de e-mail foi removida (ver profileSchema em
+// src/lib/validation/auth.ts). O campo fica so leitura e a API descarta um
+// "email" enviado direto, sem passar pela tela.
+test.describe("configuracoes - perfil", () => {
+  test("o e-mail nao pode ser alterado, nem pela tela nem chamando a API direto", async ({ page }) => {
+    const email = uniqueEmail();
+    await register(page, "Usuario Perfil", email);
+    await completeOnboarding(page, "Empresa Perfil");
+
+    await page.getByRole("link", { name: "Configurações" }).click();
+    await expect(page).toHaveURL(/\/configuracoes/);
+
+    const emailField = page.locator("#email");
+    await expect(emailField).toHaveValue(email);
+    await expect(emailField).toHaveAttribute("readonly", "");
+
+    const response = await page.request.patch("/api/account/profile", {
+      data: { name: "Nome Novo", email: "atacante@example.com" },
+    });
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body.user).toEqual({ name: "Nome Novo", email });
+  });
+});

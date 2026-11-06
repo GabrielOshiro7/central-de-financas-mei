@@ -79,9 +79,15 @@ export const reauthSchema = z.object({
 
 export type ReauthInput = z.infer<typeof reauthSchema>;
 
+// So o nome e editavel. A troca de e-mail foi removida de proposito
+// (seguranca, fase 1): o e-mail e para onde vai o link de "esqueci minha
+// senha", entao trocar sem confirmar a senha nem o endereco novo
+// transformava uma sessao roubada em perda permanente da conta. Ela so volta
+// com reautenticacao + link de confirmacao no endereco novo + aviso no
+// antigo, o que exige um provedor de e-mail real. Um campo "email" enviado
+// no body e descartado pelo Zod (chaves desconhecidas sao removidas).
 export const profileSchema = z.object({
-  name: z.string().trim().min(1, "Digite seu nome."),
-  email: z.string().trim().min(1, "Digite seu e-mail.").email("Digite um e-mail valido."),
+  name: z.string().trim().min(1, "Digite seu nome.").max(100, "O nome pode ter no máximo 100 caracteres."),
 });
 
 export type ProfileInput = z.infer<typeof profileSchema>;

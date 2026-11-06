@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/cookies";
-import { profileSchema, normalizeEmail } from "@/lib/validation/auth";
+import { profileSchema } from "@/lib/validation/auth";
 import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
+// Atualiza so o nome. O e-mail nao e editavel por aqui (ver comentario de
+// profileSchema em src/lib/validation/auth.ts).
 export async function PATCH(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
@@ -21,18 +23,9 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const email = normalizeEmail(parsed.data.email);
-
-  if (email !== user.email) {
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing && existing.id !== user.id) {
-      return NextResponse.json({ error: "Este e-mail já está em uso." }, { status: 409 });
-    }
-  }
-
   const updated = await prisma.user.update({
     where: { id: user.id },
-    data: { name: parsed.data.name, email },
+    data: { name: parsed.data.name },
     select: { name: true, email: true },
   });
 

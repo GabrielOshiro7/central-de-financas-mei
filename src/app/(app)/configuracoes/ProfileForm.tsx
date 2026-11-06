@@ -11,7 +11,6 @@ export function ProfileForm({ user }: { user: { name: string; email: string } })
   const enterNav = useEnterToNextField<HTMLFormElement>();
   const router = useRouter();
   const [name, setName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -22,7 +21,7 @@ export function ProfileForm({ user }: { user: { name: string; email: string } })
     setError(null);
     setMessage(null);
 
-    const parsed = profileSchema.safeParse({ name, email });
+    const parsed = profileSchema.safeParse({ name });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Dados inválidos.");
       return;
@@ -56,15 +55,26 @@ export function ProfileForm({ user }: { user: { name: string; email: string } })
     >
       <h2 className="text-sm font-semibold text-gray-900 dark:text-neutral-100">Perfil</h2>
 
-      <FormField id="name" label="Nome" value={name} onChange={(e) => setName(e.target.value)} />
       <FormField
-        id="email"
-        label="E-mail"
-        hint="Usado para entrar na sua conta e recuperar a senha."
-        type="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        id="name"
+        label="Nome"
+        value={name}
+        maxLength={100}
+        onChange={(e) => setName(e.target.value)}
       />
+      <div>
+        <FormField
+          id="email"
+          label="E-mail"
+          type="email"
+          value={user.email}
+          readOnly
+          aria-describedby="email-hint"
+        />
+        <p id="email-hint" className="mt-1 text-xs text-gray-500 dark:text-neutral-400">
+          Por segurança, o e-mail da conta não pode ser alterado por aqui.
+        </p>
+      </div>
 
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
