@@ -4,7 +4,6 @@ import { getCurrentUserWithSession } from "@/lib/auth/cookies";
 import { verifyPassword } from "@/lib/auth/password";
 import { elevateSession } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rateLimit";
-import { getClientIp } from "@/lib/http";
 import { reauthSchema } from "@/lib/validation/auth";
 
 // Reautenticacao para acoes sensiveis (step-up/"sudo mode", secao 2.4 da
@@ -20,8 +19,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
 
-  const ip = getClientIp(request);
-  const { allowed } = rateLimit(`reauth:${ip}:${current.user.id}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
+  // Chave so pelo usuario (sem IP): o IP vem de um header que o cliente
+  // controla, entao incluí-lo deixava trocar o header a cada tentativa.
+  const { allowed } = rateLimit(`reauth:${current.user.id}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
   if (!allowed) {
     return NextResponse.json(
       { error: "Muitas tentativas. Tente novamente em alguns minutos." },

@@ -12,6 +12,9 @@ import { emailService } from "@/lib/email";
 import { forgotPasswordSchema, normalizeEmail } from "@/lib/validation/auth";
 
 const RATE_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 }; // 5 tentativas / 15 min por IP+e-mail
+// So pelo e-mail (independe do IP, que o cliente controla): evita gerar
+// tokens e disparar e-mails em massa para a mesma caixa trocando o header.
+const RATE_LIMIT_ACCOUNT = { max: 5, windowMs: 60 * 60 * 1000 }; // 5 / hora por e-mail
 
 const GENERIC_MESSAGE = "Se este e-mail existir, você receberá um link.";
 
@@ -26,13 +29,10 @@ export async function POST(request: Request) {
 
   const email = normalizeEmail(parsed.data.email);
   const ip = getClientIp(request);
-  const { allowed } = rateLimit(
-    `forgot-password:${ip}:${email}`,
-    RATE_LIMIT.max,
-    RATE_LIMIT.windowMs
-  );
+  const byIpAndEmail = rateLimit(`forgot-password:${ip}:${email}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
+  const byEmail = rateLimit(`forgot-account:${email}`, RATE_LIMIT_ACCOUNT.max, RATE_LIMIT_ACCOUNT.windowMs);
 
-  if (!allowed) {
+  if (!byIpAndEmail.allowed || !byEmail.allowed) {
     // Mesmo limitado, respondemos a mensagem generica para nao vazar
     // diferenca de comportamento a quem esta tentando enumerar contas.
     return NextResponse.json({ message: GENERIC_MESSAGE });

@@ -9,7 +9,18 @@ import { getClientIp } from "@/lib/http";
 import { loginSchema, normalizeEmail } from "@/lib/validation/auth";
 import { THEME_COOKIE, themeCookieOptions, themeFromPreference } from "@/lib/theme";
 
-const RATE_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 }; // 5 tentativas / 15 min por IP+e-mail
+// Tres limites independentes (seguranca, fase 1):
+// - IP+e-mail: o limite original, mais apertado.
+// - so e-mail: NAO depende do IP, entao trocar o X-Forwarded-For a cada
+//   tentativa (o IP vem de um header que o cliente controla, ver
+//   src/lib/http.ts) nao contorna. Mais folgado que o de IP+e-mail para que
+//   um atacante nao consiga trancar facilmente a conta de outra pessoa.
+// - so IP: contra testar muitos e-mails diferentes a partir do mesmo IP
+//   (credential stuffing).
+const WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_IP_EMAIL = { max: 5, windowMs: WINDOW_MS };
+const RATE_LIMIT_ACCOUNT = { max: 20, windowMs: WINDOW_MS };
+const RATE_LIMIT_IP = { max: 50, windowMs: WINDOW_MS };
 
 const GENERIC_ERROR = "E-mail ou senha incorretos.";
 
@@ -37,9 +48,13 @@ export async function POST(request: Request) {
   const { password, rememberMe } = parsed.data;
 
   const ip = getClientIp(request);
-  const { allowed } = rateLimit(`login:${ip}:${email}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
+  const checks = [
+    rateLimit(`login:${ip}:${email}`, RATE_LIMIT_IP_EMAIL.max, RATE_LIMIT_IP_EMAIL.windowMs),
+    rateLimit(`login-account:${email}`, RATE_LIMIT_ACCOUNT.max, RATE_LIMIT_ACCOUNT.windowMs),
+    rateLimit(`login-ip:${ip}`, RATE_LIMIT_IP.max, RATE_LIMIT_IP.windowMs),
+  ];
 
-  if (!allowed) {
+  if (checks.some((check) => !check.allowed)) {
     return NextResponse.json(
       { error: "Muitas tentativas. Tente novamente em alguns minutos." },
       { status: 429 }
