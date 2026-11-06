@@ -158,6 +158,66 @@ components still use hand-rolled inline SVG (`ThemeToggle`'s sun/moon, `Logo`'s 
 emoji (some badge/metric icons) from before this convention — leave those as-is unless you're
 already rewriting that component, but don't add a third icon style anywhere new.
 
+## Fronteira backend × frontend
+
+Divisão definida em 2026-11-06: **Kauã = backend**, **Gabriel = frontend**. Antes de editar um
+arquivo do outro lado, avise e pergunte.
+
+### Backend (Kauã)
+
+- `prisma/**`, `prisma.config.ts`, `docker-compose.yml`, `.env.example`.
+- `src/lib/**`: queries, mutations, cálculos, recorrência, auth, tempo, dinheiro e IA. Inclui:
+  - `schema.ts`: os schemas Zod e as mensagens de validação;
+  - `options.ts`: os valores e os labels pt-BR dos enums;
+  - `money.ts`, `time/zoned.ts` e `format.ts`.
+
+  Precisão e fuso dependem desses arquivos, então o frontend só os consome.
+- `src/app/api/**` e `src/proxy.ts` (o `matcher`).
+- Loaders de página: `src/lib/<dominio>/pageData.ts`.
+- `tests/unit/**` e `tests/integration/**`.
+
+### Frontend (Gabriel)
+
+- `src/components/**`.
+- Em `src/app/**`: `page.tsx`, `layout.tsx`, `loading`/`error` e os formulários client (`*Form.tsx`).
+- A landing, `public/**`, o CSS global, o tema e os ícones.
+- Apresentação: classes Tailwind, cores e ícones por status. Isso **não** fica em `src/lib`.
+- `tests/e2e/**`.
+
+### Contrato
+
+- **Leitura:**
+  - O `page.tsx` chama `requireOnboardedUser()` e depois **um** loader,
+    `get<Pagina>PageData({ user, business }, params)`.
+  - O loader faz a sincronização (`materialize*`, `autoComplete*`) e as queries.
+  - O loader devolve um DTO tipado e serializável: dinheiro como string, dia como `YYYY-MM-DD`,
+    nenhum `Decimal`.
+  - O `page.tsx` não importa `db`, `queries` nem `mutations`.
+- **Escrita:**
+  - O componente client chama `fetch("/api/...")`.
+  - O formato do body vem do schema Zod.
+  - O formato da resposta é um tipo exportado de `src/lib`.
+- **Mudança de contrato** (DTO, schema ou resposta de API): o dono altera e o outro revisa no PR.
+  Quem precisar de um campo novo pede ao dono, não edita o arquivo do outro.
+- **Guard:** o `src/app/(app)/layout.tsx` é do frontend, mas a chamada `requireOnboardedUser()` não
+  pode ser removida nem movida sem o backend.
+
+### Transição
+
+Duas coisas ainda estão fora do contrato. Elas são toleradas até serem migradas, mas não crie mais
+código nesse padrão:
+
+- **`page.tsx` que chamam sincronização e queries direto:** dashboard, caixa, vendas, agenda,
+  `clientes/[id]` e `financeiro/_shared/{TransactionListPage,BillListPage}.tsx`.
+- **Estilos Tailwind em `src/lib`:** `sales/options.ts`, `agenda/options.ts`, `finance/options.ts`
+  e `finance/insights.ts`.
+
+A migração é feita página por página e cada passo tem seu commit:
+
+1. Backend: criar o `syncBusinessState` central e o loader da página.
+2. Frontend: trocar o `page.tsx` para usar o loader.
+3. Frontend: mover os estilos de status para `src/components/<dominio>/`.
+
 ## Testing notes
 
 - `tests/unit/` — pure functions, no DB.
