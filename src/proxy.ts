@@ -8,6 +8,7 @@ import {
   staticSecurityHeaders,
 } from "@/lib/security/headers";
 import { checkBodySize } from "@/lib/bodyLimits";
+import { checkSameOrigin } from "@/lib/originCheck";
 
 // O proxy faz tres coisas, em TODA requisicao (menos arquivos estaticos do Next e o favicon):
 //
@@ -17,8 +18,9 @@ import { checkBodySize } from "@/lib/bodyLimits";
 //    definidos em next.config.ts; aqui eles cobrem as respostas que o proprio proxy devolve
 //    (redirects), onde a configuracao de headers() pode nao chegar.
 //
-// 2) /api/*: recusa corpos grandes demais (413) antes de a rota le-los (src/lib/bodyLimits.ts).
-//    A autenticacao das rotas continua em cada rota.
+// 2) /api/*: antes de a rota rodar, recusa escrita vinda de outro site (Origin diferente do
+//    host, 403, ver src/lib/originCheck.ts) e corpos grandes demais (413, ver
+//    src/lib/bodyLimits.ts). A autenticacao das rotas continua em cada rota.
 //
 // 3) Checagem "otimista" de login: so olha se o cookie de sessao existe, sem consultar o banco,
 //    nas rotas protegidas (PROTECTED_PREFIXES). A validacao completa (expiracao, existencia
@@ -54,6 +56,11 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/api/")) {
+    const origin = checkSameOrigin(request.method, request.headers);
+    if (!origin.ok) {
+      return applyStaticHeaders(NextResponse.json({ error: origin.error }, { status: 403 }));
+    }
+
     const body = checkBodySize(request.method, pathname, request.headers);
     if (!body.ok) {
       return applyStaticHeaders(NextResponse.json({ error: body.error }, { status: body.status }));
