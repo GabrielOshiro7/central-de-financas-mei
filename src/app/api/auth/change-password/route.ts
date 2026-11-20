@@ -4,6 +4,7 @@ import { getCurrentUserWithSession } from "@/lib/auth/cookies";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { invalidateOtherSessions } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rateLimit";
+import { recordAudit } from "@/lib/audit/record";
 import { changePasswordSchema } from "@/lib/validation/auth";
 
 // Sem limite, quem estivesse com uma sessao roubada poderia testar a senha
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
 
   const validCurrentPassword = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
   if (!validCurrentPassword) {
+    recordAudit({ action: "REAUTH_FAILED", userId: user.id, request, metadata: { context: "change_password" } });
     return NextResponse.json({ error: "Senha atual incorreta." }, { status: 400 });
   }
 
@@ -51,6 +53,7 @@ export async function POST(request: Request) {
   });
 
   await invalidateOtherSessions(user.id, current.sessionId);
+  recordAudit({ action: "PASSWORD_CHANGED", userId: user.id, request });
 
   return NextResponse.json({ message: "Senha alterada com sucesso." });
 }

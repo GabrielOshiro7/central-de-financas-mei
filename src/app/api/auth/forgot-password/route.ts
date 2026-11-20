@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth/resetToken";
 import { emailService } from "@/lib/email";
 import { runAfterResponse } from "@/lib/background";
+import { writeAuditLog, emailHash } from "@/lib/audit/record";
 import { forgotPasswordSchema, normalizeEmail } from "@/lib/validation/auth";
 
 const RATE_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 }; // 5 tentativas / 15 min por IP+e-mail
@@ -45,6 +46,14 @@ export async function POST(request: Request) {
   // cadastro).
   runAfterResponse(async () => {
     const user = await prisma.user.findUnique({ where: { email } });
+    // Registra o PEDIDO exista a conta ou nao (so o hash do e-mail): ajuda a
+    // ver tentativas em massa contra e-mails que nao existem.
+    await writeAuditLog({
+      action: "PASSWORD_RESET_REQUESTED",
+      userId: user?.id ?? null,
+      request,
+      metadata: { emailHash: emailHash(email), accountFound: Boolean(user) },
+    });
     if (!user) return;
 
     const rawToken = generateResetToken();

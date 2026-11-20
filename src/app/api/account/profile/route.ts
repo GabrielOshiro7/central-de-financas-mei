@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { profileSchema } from "@/lib/validation/auth";
 import { legalReacceptBlock } from "@/lib/legal/apiGate";
+import { recordAudit } from "@/lib/audit/record";
 
 // Atualiza so o nome. O e-mail nao e editavel por aqui (ver comentario de
 // profileSchema em src/lib/validation/auth.ts).
@@ -29,5 +30,6 @@ export async function PATCH(request: Request) {
     select: { name: true, email: true },
   });
 
+  recordAudit({ action: "PROFILE_UPDATED", userId: user.id, request, metadata: { fields: ["name"] } });
   return NextResponse.json({ user: updated });
 }

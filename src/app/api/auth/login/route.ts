@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/cookies";
 import { cleanupExpiredAuthDataSafely } from "@/lib/auth/cleanup";
+import { recordAudit, emailHash } from "@/lib/audit/record";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { loginSchema, normalizeEmail } from "@/lib/validation/auth";
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
   ];
 
   if (checks.some((check) => !check.allowed)) {
+    recordAudit({ action: "LOGIN_FAILED", request, metadata: { reason: "rate_limited", emailHash: emailHash(email) } });
     return NextResponse.json(
       { error: "Muitas tentativas. Tente novamente em alguns minutos." },
       { status: 429 }
@@ -65,15 +67,18 @@ export async function POST(request: Request) {
 
   if (!user) {
     await verifyPassword(password, await getDummyHash());
+    recordAudit({ action: "LOGIN_FAILED", request, metadata: { reason: "unknown_user", emailHash: emailHash(email) } });
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
   const validPassword = await verifyPassword(password, user.passwordHash);
   if (!validPassword) {
+    recordAudit({ action: "LOGIN_FAILED", userId: user.id, request, metadata: { reason: "wrong_password", emailHash: emailHash(email) } });
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
   await createUserSession(user.id, rememberMe);
+  recordAudit({ action: "LOGIN_SUCCESS", userId: user.id, request, metadata: { rememberMe } });
 
   // Limpeza oportunista de sessoes/links vencidos de todos os usuarios. after(): roda DEPOIS de a
   // resposta ser enviada (nao atrasa o login) e o Next.js garante que termine, inclusive em

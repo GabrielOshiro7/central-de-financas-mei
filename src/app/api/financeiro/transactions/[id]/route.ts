@@ -3,6 +3,7 @@ import { isDateKey } from "@/lib/time/zoned";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, getCurrentUserWithSession } from "@/lib/auth/cookies";
 import { requireElevatedSession } from "@/lib/auth/guards";
+import { recordAudit } from "@/lib/audit/record";
 import { transactionSchema } from "@/lib/finance/schema";
 import { updateTransaction, deleteTransaction } from "@/lib/finance/mutations";
 import { legalReacceptBlock } from "@/lib/legal/apiGate";
@@ -50,7 +51,7 @@ export async function PATCH(request: Request, context: RouteContext<"/api/financ
   return NextResponse.json({ id: result.value.id });
 }
 
-export async function DELETE(_request: Request, context: RouteContext<"/api/financeiro/transactions/[id]">) {
+export async function DELETE(request: Request, context: RouteContext<"/api/financeiro/transactions/[id]">) {
   const current = await getCurrentUserWithSession();
   if (!current) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
@@ -79,5 +80,12 @@ export async function DELETE(_request: Request, context: RouteContext<"/api/fina
     return NextResponse.json({ error: result.error }, { status: result.code === "BILL_ENTRY_LOCKED" ? 409 : 404 });
   }
 
+  recordAudit({
+    action: "TRANSACTION_DELETED",
+    userId: current.user.id,
+    businessId: business.id,
+    request,
+    metadata: { transactionId: result.value.id },
+  });
   return NextResponse.json({ id: result.value.id });
 }

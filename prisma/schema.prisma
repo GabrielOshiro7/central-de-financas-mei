@@ -39,6 +39,7 @@ model User {
   business         Business?
   financialEntries FinancialEntry[]
   sales            Sale[]
+  auditLogs        AuditLog[]
 
   @@map("users")
 }
@@ -1029,4 +1030,45 @@ model AppointmentService {
   @@unique([appointmentId, position])
   @@index([productId])
   @@map("appointment_services")
+}
+
+// Trilha de auditoria de seguranca (fase 2): quem fez login, trocou senha,
+// apagou dados... NUNCA guarda senha, token, nem dado pessoal em texto puro
+// (so ids, o hash do e-mail digitado em falhas de login e nomes de campos).
+// userId usa SetNull: o registro sobrevive a uma exclusao da conta (hoje nao
+// existe rota para isso). businessId nao tem FK de proposito, pelo mesmo
+// motivo. Retencao: registros com mais de 1 ano sao apagados na limpeza
+// preguicosa (src/lib/auth/cleanup.ts).
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  REGISTER
+  PASSWORD_CHANGED
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  REAUTH_SUCCESS
+  REAUTH_FAILED
+  PROFILE_UPDATED
+  BUSINESS_UPDATED
+  TRANSACTION_DELETED
+  IMPORT_CONFIRMED
+
+  @@map("audit_action")
+}
+
+model AuditLog {
+  id         String      @id @default(uuid())
+  userId     String?     @map("user_id")
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  businessId String?     @map("business_id")
+  action     AuditAction
+  ip         String?
+  userAgent  String?     @map("user_agent")
+  metadata   Json?
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
 }

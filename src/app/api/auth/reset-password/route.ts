@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { hashResetToken } from "@/lib/auth/resetToken";
+import { recordAudit } from "@/lib/audit/record";
 import { resetPasswordSchema } from "@/lib/validation/auth";
 
 const RATE_LIMIT = { max: 10, windowMs: 15 * 60 * 1000 }; // 10 tentativas / 15 min por IP
@@ -44,23 +45,25 @@ export async function POST(request: Request) {
   // requisicoes simultaneas passavam as duas. Trocar a senha, apagar os outros
   // tokens e derrubar TODAS as sessoes (a senha antiga pode estar
   // comprometida) acontece na mesma transacao - nada fica pela metade.
-  const redeemed = await prisma.$transaction(async (tx) => {
+  const redeemedUserId = await prisma.$transaction(async (tx) => {
     const claimed = await tx.passwordResetToken.updateMany({
       where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
       data: { usedAt: now },
     });
-    if (claimed.count !== 1) return false;
+    if (claimed.count !== 1) return null;
 
     const resetToken = await tx.passwordResetToken.findUniqueOrThrow({ where: { tokenHash } });
     await tx.user.update({ where: { id: resetToken.userId }, data: { passwordHash } });
     await tx.passwordResetToken.deleteMany({ where: { userId: resetToken.userId, id: { not: resetToken.id } } });
     await tx.session.deleteMany({ where: { userId: resetToken.userId } });
-    return true;
+    return resetToken.userId;
   });
 
-  if (!redeemed) {
+  if (!redeemedUserId) {
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 400 });
   }
+
+  recordAudit({ action: "PASSWORD_RESET_COMPLETED", userId: redeemedUserId, request });
 
   return NextResponse.json({
     message: "Senha redefinida com sucesso. Faça login com a nova senha.",

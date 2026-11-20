@@ -27,6 +27,8 @@ import { describeError } from "@/lib/logging";
 
 export const CLEANUP_BATCH_SIZE = 500;
 export const CLEANUP_GRACE_MS = 24 * 60 * 60 * 1000;
+// Retencao da trilha de auditoria (model AuditLog): registros com mais de 1 ano sao apagados.
+export const AUDIT_LOG_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 
 const MINUTE_MS = 60 * 1000;
 
@@ -56,10 +58,20 @@ export async function cleanupExpiredAuthData(now: Date = new Date(), batchSize: 
   return { sessions, resetTokens };
 }
 
+// Apaga registros de auditoria (audit_logs) mais antigos que a retencao, em lote como o resto.
+export async function cleanupOldAuditLogs(now: Date = new Date(), batchSize: number = CLEANUP_BATCH_SIZE): Promise<number> {
+  const where = { createdAt: { lt: new Date(now.getTime() - AUDIT_LOG_RETENTION_MS) } };
+  const ids = await prisma.auditLog.findMany({ where, select: { id: true }, take: batchSize });
+  if (ids.length === 0) return 0;
+  return (await prisma.auditLog.deleteMany({ where: { AND: [{ id: { in: ids.map((a) => a.id) } }, where] } })).count;
+}
+
 // Versao para as rotas, passada a `after()`: NUNCA lanca (falha so vira log).
 export async function cleanupExpiredAuthDataSafely(): Promise<AuthCleanupResult | null> {
   try {
-    return await cleanupExpiredAuthData();
+    const result = await cleanupExpiredAuthData();
+    await cleanupOldAuditLogs();
+    return result;
   } catch (error) {
     console.error(`[auth-cleanup] falha ao limpar sessoes/links vencidos (ignorada): ${describeError(error)}`);
     return null;
