@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { DomainError, toClientErrorMessage } from "@/lib/errors";
 import type { UndoTarget } from "@/lib/agenda/schema";
 import { reverseBillSettlementTx } from "@/lib/finance/bills/mutations";
 import { cancelSaleTx } from "@/lib/sales/mutations";
@@ -42,9 +43,9 @@ export async function undoAppointmentCompletion(
     const value = await prisma.$transaction(
       async (tx): Promise<UndoCompletionResult> => {
         const current = await tx.appointment.findFirst({ where: { id: appointmentId, businessId } });
-        if (!current) throw new Error("Agendamento não encontrado.");
+        if (!current) throw new DomainError("Agendamento não encontrado.");
         if (current.status !== "CONCLUIDO") {
-          throw new Error(current.completionSeq > 0 ? ALREADY_UNDONE_ERROR : "Só é possível desfazer um atendimento concluído.");
+          throw new DomainError(current.completionSeq > 0 ? ALREADY_UNDONE_ERROR : "Só é possível desfazer um atendimento concluído.");
         }
 
         const claimed = await tx.appointment.updateMany({
@@ -58,7 +59,7 @@ export async function undoAppointmentCompletion(
             completionSeq: { increment: 1 },
           },
         });
-        if (claimed.count === 0) throw new Error(ALREADY_UNDONE_ERROR);
+        if (claimed.count === 0) throw new DomainError(ALREADY_UNDONE_ERROR);
 
         if (!current.saleId) return { id: appointmentId, cancelledSaleId: null, reversedAmount: "0" };
 
@@ -81,7 +82,6 @@ export async function undoAppointmentCompletion(
     );
     return { ok: true, value };
   } catch (error) {
-    if (error instanceof Error) return { ok: false, error: error.message };
-    throw error;
+    return { ok: false, error: toClientErrorMessage(error, "agenda/undo") };
   }
 }

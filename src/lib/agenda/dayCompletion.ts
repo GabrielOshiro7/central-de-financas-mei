@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { DomainError, toClientErrorMessage } from "@/lib/errors";
 import { createSale, type CreateSaleInput, type SaleInstallmentInput } from "@/lib/sales/mutations";
 import { dateKeyToDbDate, dbDateToKey, todayKey, type BusinessClock } from "@/lib/time/zoned";
 
@@ -73,15 +74,15 @@ export async function completeDayAppointment(
             where: { id: appointmentId, businessId },
             include: { sale: { select: { saleNumber: true } } },
           });
-          if (!current) throw new Error("Agendamento não encontrado.");
-          if (current.kind !== "DAY") throw new Error("Este agendamento não é do fluxo por dia.");
+          if (!current) throw new DomainError("Agendamento não encontrado.");
+          if (current.kind !== "DAY") throw new DomainError("Este agendamento não é do fluxo por dia.");
           if (current.status === "CONCLUIDO") {
             return { id: appointmentId, saleId: current.saleId, saleNumber: current.sale?.saleNumber ?? null, alreadyCompleted: true };
           }
           if (current.status === "AGENDADO") {
-            throw new Error("Só é possível concluir um atendimento a partir do dia dele.");
+            throw new DomainError("Só é possível concluir um atendimento a partir do dia dele.");
           }
-          throw new Error("Não é possível concluir este agendamento.");
+          throw new DomainError("Não é possível concluir este agendamento.");
         }
 
         const appointment = await tx.appointment.findUniqueOrThrow({
@@ -99,7 +100,7 @@ export async function completeDayAppointment(
         const saleOn = dbDateToKey(appointment.scheduledOn!);
 
         const items = appointment.services.map((service) => {
-          if (service.unitPrice === null) throw new Error(`O serviço "${service.nameSnapshot}" está sem valor.`);
+          if (service.unitPrice === null) throw new DomainError(`O serviço "${service.nameSnapshot}" está sem valor.`);
           return {
             productId: service.productId,
             description: service.nameSnapshot,
@@ -121,7 +122,7 @@ export async function completeDayAppointment(
         if (paymentTiming === "AVISTA") {
           installments = [{ dueOn: saleOn, amount: total.toString(), paidNow: true }];
         } else {
-          if (appointment.installments.length === 0) throw new Error("Agendamento a prazo sem parcelas.");
+          if (appointment.installments.length === 0) throw new DomainError("Agendamento a prazo sem parcelas.");
           installments = appointment.installments.map((i) => ({ dueOn: dbDateToKey(i.dueOn), amount: i.amount.toString() }));
         }
 
@@ -142,7 +143,7 @@ export async function completeDayAppointment(
         // Usuario da venda = o dono da empresa (a conclusao automatica nao tem
         // sessao; a manual e do mesmo dono).
         const saleResult = await createSale(businessId, appointment.business.userId, saleInput, tx);
-        if (!saleResult.ok) throw new Error(saleResult.error);
+        if (!saleResult.ok) throw new DomainError(saleResult.error);
 
         await tx.appointment.update({ where: { id: appointmentId }, data: { saleId: saleResult.value.id } });
 
@@ -153,7 +154,6 @@ export async function completeDayAppointment(
 
     return { ok: true, value };
   } catch (error) {
-    if (error instanceof Error) return { ok: false, error: error.message };
-    throw error;
+    return { ok: false, error: toClientErrorMessage(error, "agenda/completeDay") };
   }
 }

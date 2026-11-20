@@ -1,5 +1,6 @@
 import { Prisma, type AppointmentStatus, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { DomainError, toClientErrorMessage } from "@/lib/errors";
 import { assertClientBelongsToBusiness } from "@/lib/clients/mutations";
 // assertCategoryMatches: na conclusao TIMED, createSale ja a chama; no fluxo
 // DAY a categoria e escolhida na criacao, entao e validada ja ali.
@@ -438,14 +439,14 @@ export async function completeAppointment(
 
         if (claimed.count === 0) {
           const current = await tx.appointment.findFirst({ where: { id: appointmentId, businessId } });
-          if (!current) throw new Error("Agendamento não encontrado.");
+          if (!current) throw new DomainError("Agendamento não encontrado.");
 
           if (current.status === "CONCLUIDO" && current.saleId) {
             const sale = await tx.sale.findUniqueOrThrow({ where: { id: current.saleId }, select: { saleNumber: true } });
             return { id: appointmentId, saleId: current.saleId, saleNumber: sale.saleNumber, alreadyCompleted: true };
           }
 
-          throw new Error("Não é possível concluir este agendamento.");
+          throw new DomainError("Não é possível concluir este agendamento.");
         }
 
         const appointment = requireTimed(await tx.appointment.findUniqueOrThrow({ where: { id: appointmentId } }));
@@ -486,7 +487,7 @@ export async function completeAppointment(
         };
 
         const saleResult = await createSale(businessId, userId, saleInput, tx);
-        if (!saleResult.ok) throw new Error(saleResult.error);
+        if (!saleResult.ok) throw new DomainError(saleResult.error);
 
         await tx.appointment.update({ where: { id: appointmentId }, data: { saleId: saleResult.value.id } });
 
@@ -502,7 +503,6 @@ export async function completeAppointment(
 
     return { ok: true, value };
   } catch (error) {
-    if (error instanceof Error) return { ok: false, error: error.message };
-    throw error;
+    return { ok: false, error: toClientErrorMessage(error, "agenda/complete") };
   }
 }
