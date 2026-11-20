@@ -137,3 +137,45 @@ test.describe("configuracoes - perfil", () => {
     expect(body.user).toEqual({ name: "Nome Novo", email });
   });
 });
+
+// Seguranca, fase 2: alterar os dados da empresa (inclui a moeda) exige
+// reautenticacao recente, verificada no servidor.
+test.describe("configuracoes - dados da empresa exigem reautenticacao", () => {
+  test("a API recusa sem reautenticar; o formulario pede a senha e refaz o envio sozinho", async ({ page }) => {
+    const email = uniqueEmail();
+    await register(page, "Dono Empresa", email);
+    await completeOnboarding(page, "Empresa Reauth Config");
+
+    // Sessao recem-criada nao esta elevada: chamada direta a API e recusada.
+    const direct = await page.request.patch("/api/business", { data: { name: "Invasor" } });
+    expect(direct.status()).toBe(403);
+    expect((await direct.json()).error).toBe("REAUTH_REQUIRED");
+
+    await page.getByRole("link", { name: "Configurações" }).click();
+    await expect(page).toHaveURL(/\/configuracoes/);
+
+    await page.getByLabel("Número de pessoas").fill("8");
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+
+    const reauthDialog = page.getByRole("alertdialog", { name: "Confirme sua senha" });
+    await expect(reauthDialog).toBeVisible();
+
+    // senha errada: nada e salvo
+    await reauthDialog.getByLabel("Senha").fill("senhaErrada999");
+    await reauthDialog.getByRole("button", { name: "Confirmar" }).click();
+    await expect(reauthDialog.getByText("Senha incorreta.")).toBeVisible();
+
+    // senha correta: a sessao e elevada e o envio original e refeito
+    await reauthDialog.getByLabel("Senha").fill(PASSWORD);
+    await reauthDialog.getByRole("button", { name: "Confirmar" }).click();
+    await expect(page.getByText("Dados atualizados com sucesso.")).toBeVisible();
+    await expect(reauthDialog).toHaveCount(0);
+    await expect(page.getByLabel("Número de pessoas")).toHaveValue("8");
+
+    // dentro da janela de graca, uma 2a edicao nao pede a senha de novo
+    await page.getByLabel("Número de pessoas").fill("9");
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+    await expect(page.getByText("Dados atualizados com sucesso.")).toBeVisible();
+    await expect(page.getByRole("alertdialog", { name: "Confirme sua senha" })).toHaveCount(0);
+  });
+});
