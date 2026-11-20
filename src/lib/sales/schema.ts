@@ -1,14 +1,15 @@
 import { z } from "@/lib/zod";
 import { isIntegerCurrency } from "@/lib/money";
 import type { Currency } from "@prisma/client";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 const discountTypeValues = ["FIXED", "PERCENTAGE"] as const;
 const createStatusValues = ["DRAFT", "CONFIRMED"] as const;
 
 function saleItemSchema(currency: Currency | null) {
   return z.object({
-    productId: z.string().trim().optional().or(z.literal("")),
-    description: z.string().trim().min(1, "Digite a descrição do item."),
+    productId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).optional().or(z.literal("")),
+    description: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite a descrição do item."),
     quantity: z.coerce
       .number()
       .positive("A quantidade precisa ser maior que zero.")
@@ -34,7 +35,7 @@ function saleItemSchema(currency: Currency | null) {
 // como a vista (Bill criada ja PAID) em vez de a prazo (Bill PENDING).
 function installmentSchema(currency: Currency | null) {
   return z.object({
-    dueDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data de vencimento inválida."),
+    dueDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data de vencimento inválida."),
     amount: z.coerce
       .number()
       .positive("O valor da parcela precisa ser maior que zero.")
@@ -113,17 +114,17 @@ function discountRefinement(currency: Currency | null) {
 export function saleSchema(currency: Currency | null) {
   return z
     .object({
-      clientRequestId: z.string().trim().min(1, "clientRequestId é obrigatório."),
+      clientRequestId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "clientRequestId é obrigatório."),
       status: z.enum(createStatusValues).default("CONFIRMED"),
-      clientId: z.string().trim().min(1, "Selecione um cliente."),
-      categoryId: z.string().trim().min(1, "Selecione uma categoria."),
-      saleDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data da venda inválida."),
-      items: z.array(saleItemSchema(currency)).min(1, "Adicione ao menos um item."),
+      clientId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione um cliente."),
+      categoryId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione uma categoria."),
+      saleDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data da venda inválida."),
+      items: z.array(saleItemSchema(currency)).min(1, "Adicione ao menos um item.").max(LIMITS.items, `Use no máximo ${LIMITS.items} itens.`),
       discountType: z.enum(discountTypeValues).optional(),
       discountValue: z.coerce.number().optional(),
-      paymentMethod: z.string().trim().optional().or(z.literal("")),
-      installments: z.array(installmentSchema(currency)).optional(),
-      notes: z.string().trim().optional().or(z.literal("")),
+      paymentMethod: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+      installments: z.array(installmentSchema(currency)).max(LIMITS.installments, `Use no máximo ${LIMITS.installments} parcelas.`).optional(),
+      notes: z.string().trim().max(LIMITS.longText, maxLengthMessage(LIMITS.longText)).optional().or(z.literal("")),
     })
     .superRefine((data, ctx) => {
       discountRefinement(currency)(data, ctx);
@@ -140,8 +141,8 @@ export function saleSchema(currency: Currency | null) {
 export function confirmSaleSchema(currency: Currency | null) {
   return z
     .object({
-      installments: z.array(installmentSchema(currency)).min(1, "Informe ao menos uma parcela."),
-      paymentMethod: z.string().trim().optional().or(z.literal("")),
+      installments: z.array(installmentSchema(currency)).min(1, "Informe ao menos uma parcela.").max(LIMITS.installments, `Use no máximo ${LIMITS.installments} parcelas.`),
+      paymentMethod: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
     })
     .superRefine(paidNowRefinement);
 }
@@ -153,15 +154,15 @@ export function confirmSaleSchema(currency: Currency | null) {
 export function saleUpdateSchema(currency: Currency | null) {
   return z
     .object({
-      clientId: z.string().trim().min(1, "Selecione um cliente."),
-      categoryId: z.string().trim().min(1, "Selecione uma categoria."),
-      saleDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data da venda inválida."),
-      items: z.array(saleItemSchema(currency)).min(1, "Adicione ao menos um item."),
+      clientId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione um cliente."),
+      categoryId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione uma categoria."),
+      saleDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data da venda inválida."),
+      items: z.array(saleItemSchema(currency)).min(1, "Adicione ao menos um item.").max(LIMITS.items, `Use no máximo ${LIMITS.items} itens.`),
       discountType: z.enum(discountTypeValues).optional(),
       discountValue: z.coerce.number().optional(),
-      paymentMethod: z.string().trim().optional().or(z.literal("")),
-      installments: z.array(installmentSchema(currency)).optional(),
-      notes: z.string().trim().optional().or(z.literal("")),
+      paymentMethod: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
+      installments: z.array(installmentSchema(currency)).max(LIMITS.installments, `Use no máximo ${LIMITS.installments} parcelas.`).optional(),
+      notes: z.string().trim().max(LIMITS.longText, maxLengthMessage(LIMITS.longText)).optional().or(z.literal("")),
     })
     .superRefine(discountRefinement(currency));
 }
@@ -170,5 +171,5 @@ export function saleUpdateSchema(currency: Currency | null) {
 // (ADENDO item 2: nunca alterar retroativamente valor/itens de uma venda com
 // pagamento ja registrado).
 export const saleNotesUpdateSchema = z.object({
-  notes: z.string().trim().optional().or(z.literal("")),
+  notes: z.string().trim().max(LIMITS.longText, maxLengthMessage(LIMITS.longText)).optional().or(z.literal("")),
 });

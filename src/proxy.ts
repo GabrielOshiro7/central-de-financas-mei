@@ -7,8 +7,9 @@ import {
   generateNonce,
   staticSecurityHeaders,
 } from "@/lib/security/headers";
+import { checkBodySize } from "@/lib/bodyLimits";
 
-// O proxy faz duas coisas, em TODA requisicao (menos arquivos estaticos do Next e o favicon):
+// O proxy faz tres coisas, em TODA requisicao (menos arquivos estaticos do Next e o favicon):
 //
 // 1) Cabecalhos de seguranca. A CSP e em modo de observacao e baseada em nonce: um nonce novo
 //    por requisicao vai (a) no cabecalho de REQUISICAO, de onde o Next.js o le e o aplica aos
@@ -16,7 +17,10 @@ import {
 //    definidos em next.config.ts; aqui eles cobrem as respostas que o proprio proxy devolve
 //    (redirects), onde a configuracao de headers() pode nao chegar.
 //
-// 2) Checagem "otimista" de login: so olha se o cookie de sessao existe, sem consultar o banco,
+// 2) /api/*: recusa corpos grandes demais (413) antes de a rota le-los (src/lib/bodyLimits.ts).
+//    A autenticacao das rotas continua em cada rota.
+//
+// 3) Checagem "otimista" de login: so olha se o cookie de sessao existe, sem consultar o banco,
 //    nas rotas protegidas (PROTECTED_PREFIXES). A validacao completa (expiracao, existencia
 //    real da sessao) acontece no server component do layout (app) antes de renderizar qualquer
 //    dado - essa e a linha de defesa real.
@@ -48,6 +52,13 @@ function applyStaticHeaders(response: NextResponse) {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (pathname.startsWith("/api/")) {
+    const body = checkBodySize(request.method, pathname, request.headers);
+    if (!body.ok) {
+      return applyStaticHeaders(NextResponse.json({ error: body.error }, { status: body.status }));
+    }
+  }
 
   if (isProtectedPath(pathname) && !request.cookies.has(SESSION_COOKIE_NAME)) {
     return applyStaticHeaders(NextResponse.redirect(new URL("/login", request.url)));

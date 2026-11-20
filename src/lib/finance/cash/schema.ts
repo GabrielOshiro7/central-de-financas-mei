@@ -1,6 +1,7 @@
 import { z } from "@/lib/zod";
 import { isIntegerCurrency } from "@/lib/money";
 import type { Currency } from "@prisma/client";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 // Saldo inicial (Etapa 5.1) - vive no mesmo formulario/lugar de currency
 // (secao "Empresa" de Configuracoes), nao no onboarding. Pode ser negativo
@@ -15,6 +16,6 @@ export function openingBalanceSchema(currency: Currency | null) {
         (n) => !currency || !isIntegerCurrency(currency) || Number.isInteger(n),
         "Valores em iene não têm casas decimais."
       ),
-    openingBalanceDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data inválida."),
+    openingBalanceDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data inválida."),
   });
 }

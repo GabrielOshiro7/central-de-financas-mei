@@ -9,6 +9,7 @@ import {
 } from "@/lib/onboarding/options";
 import { isIntegerCurrency } from "@/lib/money";
 import type { BusinessType, Currency, YearsInBusiness } from "@prisma/client";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 const businessTypeValues = BUSINESS_TYPE_OPTIONS.map((o) => o.value) as [BusinessType, ...BusinessType[]];
 const yearsValues = YEARS_IN_BUSINESS_OPTIONS.map((o) => o.value) as [YearsInBusiness, ...YearsInBusiness[]];
@@ -23,7 +24,7 @@ export const step1Schema = z.object({
 export function step2Schema(businessType: BusinessType) {
   if (businessType === "OUTRO") {
     return z.object({
-      revenueModelOther: z.string().trim().min(1, "Conte brevemente como sua empresa ganha dinheiro."),
+      revenueModelOther: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Conte brevemente como sua empresa ganha dinheiro."),
     });
   }
 
@@ -33,10 +34,11 @@ export function step2Schema(businessType: BusinessType) {
   return z
     .object({
       revenueModel: z
-        .array(z.string())
+        .array(z.string().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)))
         .min(1, "Selecione ao menos uma opção.")
+        .max(LIMITS.choices, `Selecione no máximo ${LIMITS.choices} opções.`)
         .refine((values) => values.every((v) => allowed.has(v)), "Opção inválida."),
-      revenueModelOther: z.string().trim().optional(),
+      revenueModelOther: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
     })
     .refine(
       (data) => !data.revenueModel.includes(OUTROS_VALUE) || Boolean(data.revenueModelOther?.length),
@@ -48,7 +50,7 @@ export function step2Schema(businessType: BusinessType) {
 }
 
 export const step3Schema = z.object({
-  name: z.string().trim().min(1, "Digite o nome da sua empresa."),
+  name: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite o nome da sua empresa."),
 });
 
 export const step4Schema = z.object({
@@ -93,7 +95,7 @@ export const SKIPPABLE_STEPS: ReadonlySet<number> = new Set([1, 2, 4, 5]);
 // invalidaria as opcoes de receita ja escolhidas) - só os dados de perfil.
 export const businessEditSchema = z
   .object({
-    name: z.string().trim().min(1, "Digite o nome da sua empresa."),
+    name: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite o nome da sua empresa."),
     yearsInBusiness: z.preprocess(blankToUndefined, z.enum(yearsValues).optional()),
     employeeCount: z.preprocess(blankToUndefined, z.coerce.number().int().min(1, "Informe pelo menos 1 pessoa.").optional()),
     currency: z.enum(currencyValues),

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { previewImport } from "@/lib/finance/importPreview";
 import { legalReacceptBlock } from "@/lib/legal/apiGate";
+import { MAX_IMPORT_FILE_SIZE_BYTES } from "@/lib/finance/importParsing";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -29,6 +30,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Formato de arquivo não suportado. Envie um arquivo .csv ou .xlsx." },
       { status: 400 }
+    );
+  }
+
+  // Confere o tamanho ANTES de ler o arquivo para a memoria (o limite de
+  // MAX_IMPORT_FILE_SIZE_BYTES em importParsing so rodava depois do
+  // arrayBuffer()).
+  if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
+    return NextResponse.json(
+      { error: `O arquivo é grande demais (máximo de ${MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)} MB).` },
+      { status: 413 }
     );
   }
 

@@ -1,4 +1,5 @@
 import { z } from "@/lib/zod";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 import { MINIMUM_AGE } from "@/content/legal/meta";
 
 // Mensagem de recusa da caixa de aceite (cadastro e reaceite): a idade vem de MINIMUM_AGE.
@@ -7,10 +8,10 @@ const acceptRequiredMessage = (goal: string) =>
 
 export const registerSchema = z
   .object({
-    name: z.string().trim().min(1, "Digite seu nome."),
-    email: z.string().trim().min(1, "Digite seu e-mail.").email("Digite um e-mail valido."),
-    password: z.string().min(10, "A senha precisa ter pelo menos 10 caracteres."),
-    confirmPassword: z.string().min(1, "Confirme sua senha."),
+    name: z.string().trim().min(1, "Digite seu nome.").max(LIMITS.personName, maxLengthMessage(LIMITS.personName)),
+    email: z.string().trim().min(1, "Digite seu e-mail.").max(LIMITS.email, maxLengthMessage(LIMITS.email)).email("Digite um e-mail valido."),
+    password: z.string().min(10, "A senha precisa ter pelo menos 10 caracteres.").max(LIMITS.password, `A senha pode ter no máximo ${LIMITS.password} caracteres.`),
+    confirmPassword: z.string().min(1, "Confirme sua senha.").max(LIMITS.password),
     // Aceite obrigatorio dos Termos de Servico e da Politica de Privacidade, junto com a declaracao
     // de maioridade (uma unica caixa; a idade vem de MINIMUM_AGE). O servidor grava a data/hora e as
     // VERSOES vigentes (nunca versoes enviadas pelo cliente).
@@ -30,24 +31,24 @@ export const legalAcceptSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().min(1, "Digite seu e-mail.").email("Digite um e-mail valido."),
-  password: z.string().min(1, "Digite sua senha."),
+  email: z.string().trim().min(1, "Digite seu e-mail.").max(LIMITS.email, maxLengthMessage(LIMITS.email)).email("Digite um e-mail valido."),
+  password: z.string().min(1, "Digite sua senha.").max(LIMITS.password, `A senha pode ter no máximo ${LIMITS.password} caracteres.`),
   rememberMe: z.boolean().optional().default(false),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().trim().min(1, "Digite seu e-mail.").email("Digite um e-mail valido."),
+  email: z.string().trim().min(1, "Digite seu e-mail.").max(LIMITS.email, maxLengthMessage(LIMITS.email)).email("Digite um e-mail valido."),
 });
 
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
 export const resetPasswordSchema = z
   .object({
-    token: z.string().min(1),
-    password: z.string().min(10, "A senha precisa ter pelo menos 10 caracteres."),
-    confirmPassword: z.string().min(1, "Confirme sua senha."),
+    token: z.string().min(1).max(256),
+    password: z.string().min(10, "A senha precisa ter pelo menos 10 caracteres.").max(LIMITS.password, `A senha pode ter no máximo ${LIMITS.password} caracteres.`),
+    confirmPassword: z.string().min(1, "Confirme sua senha.").max(LIMITS.password),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "As senhas não são iguais.",
@@ -62,9 +63,12 @@ export function normalizeEmail(email: string): string {
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, "Digite sua senha atual."),
-    newPassword: z.string().min(10, "A nova senha precisa ter pelo menos 10 caracteres."),
-    confirmNewPassword: z.string().min(1, "Confirme a nova senha."),
+    currentPassword: z.string().min(1, "Digite sua senha atual.").max(LIMITS.password, `A senha pode ter no máximo ${LIMITS.password} caracteres.`),
+    newPassword: z
+      .string()
+      .min(10, "A nova senha precisa ter pelo menos 10 caracteres.")
+      .max(LIMITS.password, `A senha pode ter no máximo ${LIMITS.password} caracteres.`),
+    confirmNewPassword: z.string().min(1, "Confirme a nova senha.").max(LIMITS.password),
   })
   .refine((data) => data.newPassword === data.confirmNewPassword, {
     message: "As senhas não são iguais.",
@@ -74,7 +78,7 @@ export const changePasswordSchema = z
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 export const reauthSchema = z.object({
-  password: z.string().min(1, "Digite sua senha."),
+  password: z.string().min(1, "Digite sua senha.").max(LIMITS.password, `A senha pode ter no máximo ${LIMITS.password} caracteres.`),
 });
 
 export type ReauthInput = z.infer<typeof reauthSchema>;
