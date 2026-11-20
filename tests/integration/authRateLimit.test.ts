@@ -2,6 +2,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { POST as loginPOST } from "@/app/api/auth/login/route";
 import { POST as forgotPOST } from "@/app/api/auth/forgot-password/route";
 import { prisma } from "@/lib/db";
+import { emailService } from "@/lib/email";
+import { flushBackgroundTasks } from "@/lib/background";
 
 // Seguranca, fase 1: o IP vem do X-Forwarded-For, que o cliente controla
 // (src/lib/http.ts). Estes testes trocam o header a cada tentativa - antes, o
@@ -40,8 +42,8 @@ describe("rate limit por conta (independente do IP)", () => {
     expect(blocked.status).toBe(429);
   }, 60_000);
 
-  it("forgot-password: trocar o X-Forwarded-For nao gera mais que 5 tokens por hora para o mesmo e-mail", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+  it("forgot-password: trocar o X-Forwarded-For nao envia mais que 5 e-mails por hora para o mesmo e-mail", async () => {
+    const sent = vi.spyOn(emailService, "sendPasswordResetEmail").mockResolvedValue();
     const email = uniqueEmail("forgot");
     const user = await prisma.user.create({ data: { name: "Rate Limit", email, passwordHash: "x" } });
     createdUserIds.push(user.id);
@@ -51,9 +53,9 @@ describe("rate limit por conta (independente do IP)", () => {
       // A resposta e sempre a mesma (nao revela se foi limitado nem se o e-mail existe).
       expect(res.status).toBe(200);
     }
+    await flushBackgroundTasks();
 
-    const tokens = await prisma.passwordResetToken.count({ where: { userId: user.id } });
-    expect(tokens).toBe(5);
+    expect(sent).toHaveBeenCalledTimes(5);
     vi.restoreAllMocks();
   });
 });

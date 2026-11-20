@@ -9,6 +9,7 @@ import {
   hashResetToken,
 } from "@/lib/auth/resetToken";
 import { emailService } from "@/lib/email";
+import { runAfterResponse } from "@/lib/background";
 import { forgotPasswordSchema, normalizeEmail } from "@/lib/validation/auth";
 
 const RATE_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 }; // 5 tentativas / 15 min por IP+e-mail
@@ -38,19 +39,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: GENERIC_MESSAGE });
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  // Todo o trabalho (buscar a conta, gerar o token, enviar o e-mail) roda
+  // DEPOIS de a resposta sair: assim o tempo de resposta e o mesmo exista a
+  // conta ou nao (antes, conta existente demorava mais e revelava quem tem
+  // cadastro).
+  runAfterResponse(async () => {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) return;
 
-  if (user) {
     const rawToken = generateResetToken();
     const tokenHash = hashResetToken(rawToken);
 
-    await prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt: new Date(Date.now() + RESET_TOKEN_DURATION_MS),
-      },
-    });
+    // Um link novo invalida os anteriores: so o ultimo funciona.
+    await prisma.$transaction([
+      prisma.passwordResetToken.deleteMany({ where: { userId: user.id } }),
+      prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt: new Date(Date.now() + RESET_TOKEN_DURATION_MS),
+        },
+      }),
+    ]);
 
     // Limpeza oportunista de sessoes/links vencidos de todos os usuarios. after(): roda DEPOIS de
     // a resposta ser enviada (nao atrasa a resposta) e o Next.js garante que termine, inclusive
@@ -59,7 +69,7 @@ export async function POST(request: Request) {
 
     const resetUrl = `${process.env.APP_URL ?? "http://localhost:3000"}/reset-password/${rawToken}`;
     await emailService.sendPasswordResetEmail(user.email, resetUrl);
-  }
+  });
 
   return NextResponse.json({ message: GENERIC_MESSAGE });
 }

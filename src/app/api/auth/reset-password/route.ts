@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
-import { invalidateAllUserSessions } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { hashResetToken } from "@/lib/auth/resetToken";
@@ -33,35 +32,35 @@ export async function POST(request: Request) {
   const { token, password } = parsed.data;
   const tokenHash = hashResetToken(token);
 
-  const resetToken = await prisma.passwordResetToken.findUnique({
-    where: { tokenHash },
+  // O hash roda ANTES de olhar o token: um token invalido paga o mesmo custo
+  // de bcrypt que um valido (sem diferenca de tempo) e a transacao abaixo fica
+  // curta.
+  const passwordHash = await hashPassword(password);
+  const now = new Date();
+
+  // Uso do token ATOMICO: o updateMany condicional "reivindica" o token
+  // (usedAt null, nao expirado) e so uma das requisicoes concorrentes com o
+  // mesmo token ve count === 1. Antes era findUnique + checagem + update: duas
+  // requisicoes simultaneas passavam as duas. Trocar a senha, apagar os outros
+  // tokens e derrubar TODAS as sessoes (a senha antiga pode estar
+  // comprometida) acontece na mesma transacao - nada fica pela metade.
+  const redeemed = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (claimed.count !== 1) return false;
+
+    const resetToken = await tx.passwordResetToken.findUniqueOrThrow({ where: { tokenHash } });
+    await tx.user.update({ where: { id: resetToken.userId }, data: { passwordHash } });
+    await tx.passwordResetToken.deleteMany({ where: { userId: resetToken.userId, id: { not: resetToken.id } } });
+    await tx.session.deleteMany({ where: { userId: resetToken.userId } });
+    return true;
   });
 
-  if (
-    !resetToken ||
-    resetToken.usedAt !== null ||
-    resetToken.expiresAt.getTime() < Date.now()
-  ) {
+  if (!redeemed) {
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 400 });
   }
-
-  const passwordHash = await hashPassword(password);
-
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: resetToken.userId },
-      data: { passwordHash },
-    }),
-    prisma.passwordResetToken.update({
-      where: { id: resetToken.id },
-      data: { usedAt: new Date() },
-    }),
-    prisma.passwordResetToken.deleteMany({
-      where: { userId: resetToken.userId, id: { not: resetToken.id } },
-    }),
-  ]);
-
-  await invalidateAllUserSessions(resetToken.userId);
 
   return NextResponse.json({
     message: "Senha redefinida com sucesso. Faça login com a nova senha.",
