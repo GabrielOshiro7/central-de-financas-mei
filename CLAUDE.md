@@ -90,6 +90,34 @@ Prisma Studio: `npm run prisma:studio`.
   `'unsafe-inline'` scripts because of inline scripts in `src/app/layout.tsx` and `next-themes`. A
   new external origin (CDN, analytics, fonts not served by `next/font`) has to be added there or
   it will be blocked.
+- **Input limits** (`src/lib/validation/limits.ts`): every string and array in a Zod schema must
+  have a `.max()` from `LIMITS` (never a bare `z.string()` or `z.array()`); new schemas follow the
+  same rule. `src/proxy.ts` also rejects `/api/*` write requests whose `Content-Length` exceeds the
+  per-route cap in `src/lib/bodyLimits.ts` (413) — Next's own `proxyClientMaxBodySize` only
+  truncates silently, it does not reject.
+- **Origin check**: `src/proxy.ts` returns 403 for `/api/*` POST/PUT/PATCH/DELETE whose `Origin`
+  host differs from `Host`/`X-Forwarded-Host` (`src/lib/originCheck.ts`). A request with no `Origin`
+  (curl, tests) passes; `sameSite=lax` on the cookie remains the first layer.
+- **Errors never leak internals**: business-rule failures inside a transaction throw
+  `DomainError` (`src/lib/errors.ts`); catch blocks return `toClientErrorMessage(error, ctx)`, which
+  forwards only a `DomainError` message and turns anything else (Prisma, bugs) into a generic
+  message plus a server-side `console.error`. Never return `error.message` of an arbitrary `Error`.
+- **Reauth (step-up)** is required by `DELETE /api/financeiro/transactions/[id]` and
+  `PATCH /api/business` (403 `REAUTH_REQUIRED`, checked in the route with
+  `requireElevatedSession`; the form opens `ReauthModal` and resends). Add it to a new route that
+  destroys data or changes money-wide settings.
+- **Reset tokens are single-use and atomic**: `reset-password` claims the token with a conditional
+  `updateMany` and changes the password, deletes the other tokens and all sessions in one
+  transaction; `forgot-password` deletes the user's previous tokens and does its work after the
+  response (`src/lib/background.ts` → `runAfterResponse`) so timing doesn't reveal whether the
+  account exists. In integration tests (no Next request scope) `runAfterResponse` runs the task
+  immediately; `await flushBackgroundTasks()` before asserting.
+- **Audit trail**: `AuditLog` (`audit_logs`). Record security-relevant events with
+  `recordAudit` / `writeAuditLog` (`src/lib/audit/record.ts`): it never throws, never stores
+  secrets (secret-looking metadata keys are dropped; a failed login stores only the SHA-256 of the
+  e-mail) and runs after the response. Add an `AuditAction` value + migration for a new event type.
+- **Lazy cleanup** (`src/lib/auth/cleanup.ts`): expired sessions, reset tokens and audit logs older
+  than 1 year are deleted after a login, at most once per hour per process (no cron).
 - All user-facing error copy in login/forgot-password is intentionally generic to avoid account
   enumeration; registration is the one place that says "e-mail already registered" (accepted
   UX/security tradeoff, see the stage-1 prompt).
