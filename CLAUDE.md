@@ -26,7 +26,8 @@ npm run dev                   # http://localhost:3000
 npm run lint
 npx tsc --noEmit
 
-npm run test                  # Vitest: unit + integration (needs Postgres running)
+npm run test:db:prepare       # cria/migra o banco de teste (app_db_test) - rodar depois de puxar migracoes novas
+npm run test                  # Vitest: unit + integration (needs Postgres running; usa app_db_test)
 npx vitest run tests/unit/money.test.ts   # single file
 npx vitest run -t "some test name"        # single test by name
 
@@ -47,10 +48,12 @@ Prisma Studio: `npm run prisma:studio`.
   `src/lib/auth/cookies.ts` for the Next-facing wrappers (`getCurrentUser`,
   `getCurrentUserWithSession`, `createUserSession`, `destroyUserSession`).
 - Two-layer route protection, deliberately split:
-  - `src/proxy.ts` (Next 16 renamed `middleware.ts` → `proxy.ts`; same mechanics) does an
-    **optimistic, cookie-presence-only** check for `/onboarding`, `/dashboard`, `/empresa`,
-    `/financeiro`, `/assistente`, `/configuracoes` and redirects to `/login` if the cookie is
-    missing. It never touches the DB.
+  - `src/proxy.ts` (Next 16 renamed `middleware.ts` → `proxy.ts`; same mechanics) roda em toda
+    requisição que não seja arquivo estático. Faz quatro coisas, nunca consulta o banco: (1) para
+    `/api/*`, a checagem de Origin (403) e o limite de corpo (413); (2) uma checagem **otimista, só
+    de presença do cookie** nas rotas de `PROTECTED_PREFIXES` (redireciona para `/login`); (3) a
+    CSP com nonce em modo observação; (4) os cabeçalhos fixos nas respostas que o próprio proxy
+    devolve. Uma página protegida nova entra em `PROTECTED_PREFIXES`, não no `matcher`.
   - The real check happens in `src/app/(app)/layout.tsx`, which calls
     `requireOnboardedUser()` (`src/lib/auth/guards.ts`) **once** for every page under the `(app)`
     route group — it validates the session against the DB and redirects to `/onboarding` if the
@@ -58,7 +61,7 @@ Prisma Studio: `npm run prisma:studio`.
     check (logged in, not yet onboarding-complete) directly in its `page.tsx`.
   - Route groups don't affect the URL — `(app)/dashboard` still serves `/dashboard`. When adding a
     new protected page, put it under `src/app/(app)/` to inherit the guard + nav for free, and add
-    its path to `proxy.ts`'s `matcher`.
+    its path to `PROTECTED_PREFIXES` in `proxy.ts`.
 - Password reset and "change password while logged in" are separate flows with separate session
   semantics: reset-password invalidates **all** sessions (`invalidateAllUserSessions`); changing
   the password from Configurações invalidates all **other** sessions but keeps the current one
@@ -85,11 +88,14 @@ Prisma Studio: `npm run prisma:studio`.
 - In production, `emailService` is a `DisabledEmailService` that sends nothing and never logs the
   recipient or the link. The reset link is a credential. The `DevEmailService` (link printed to the
   console) is only for non-production.
-- Security headers (CSP, HSTS in prod, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy, and
-  `no-referrer` on `/reset-password`) live in `next.config.ts`. The CSP still allows
-  `'unsafe-inline'` scripts because of inline scripts in `src/app/layout.tsx` and `next-themes`. A
-  new external origin (CDN, analytics, fonts not served by `next/font`) has to be added there or
-  it will be blocked.
+- Security headers, in three places: the fixed ones (`nosniff`, Referrer-Policy,
+  `X-Frame-Options`, Permissions-Policy, HSTS in prod) come from `src/lib/security/headers.ts` (single
+  source, used by `next.config.ts` and `src/proxy.ts`); the **enforced** CSP lives in
+  `next.config.ts` and still allows `'unsafe-inline'` scripts (inline scripts in
+  `src/app/layout.tsx`); a **nonce-based CSP in Report-Only** mode is built by `src/proxy.ts`, and
+  when it shows no violations it replaces the enforced one. `/reset-password` gets
+  `Referrer-Policy: no-referrer` (rule placed after the general one on purpose: last wins). A new
+  external origin (CDN, analytics, fonts not served by `next/font`) has to be added to both CSPs.
 - **Input limits** (`src/lib/validation/limits.ts`): every string and array in a Zod schema must
   have a `.max()` from `LIMITS` (never a bare `z.string()` or `z.array()`); new schemas follow the
   same rule. `src/proxy.ts` also rejects `/api/*` write requests whose `Content-Length` exceeds the
@@ -116,8 +122,18 @@ Prisma Studio: `npm run prisma:studio`.
   `recordAudit` / `writeAuditLog` (`src/lib/audit/record.ts`): it never throws, never stores
   secrets (secret-looking metadata keys are dropped; a failed login stores only the SHA-256 of the
   e-mail) and runs after the response. Add an `AuditAction` value + migration for a new event type.
-- **Lazy cleanup** (`src/lib/auth/cleanup.ts`): expired sessions, reset tokens and audit logs older
-  than 1 year are deleted after a login, at most once per hour per process (no cron).
+- **Lazy cleanup** (`src/lib/auth/cleanup.ts`): expired sessions and reset tokens (24 h after they
+  expire or are used, batches of 500) are deleted by `cleanupExpiredAuthDataSafely` via `after()` after
+  a successful login, and, inside the `runAfterResponse` task of forgot-password, after the e-mail is
+  sent (only when the account exists; never nest `after()` inside `after()`). `cleanupOldAuditLogs`
+  also deletes audit logs older than 1 year. **This code is tied to the Privacy Policy**
+  (`src/content/legal/privacy.ts` states "24 horas", "lotes de até 500", "depois de cada login e de
+  cada pedido de recuperação") and `tests/unit/legalPrivacyRetention.test.ts` checks the text against
+  the constants. Changing any of it means changing the legal text and its version (Gabriel).
+  **Conflito em aberto:** `audit_logs` grava `ip` e `user_agent` (`src/lib/audit/record.ts`), mas a
+  Política de Privacidade (`privacy.ts`, seção do endereço IP) diz que o IP "não é gravado no banco de
+  dados". Uma das duas coisas tem de mudar antes do lançamento: parar de gravar IP/user agent na
+  auditoria, ou corrigir o texto legal e a versão da política (decisão do Kauã com o Gabriel).
 - All user-facing error copy in login/forgot-password is intentionally generic to avoid account
   enumeration; registration is the one place that says "e-mail already registered" (accepted
   UX/security tradeoff, see the stage-1 prompt).
@@ -270,6 +286,10 @@ A migração é feita página por página e cada passo tem seu commit:
 ## Testing notes
 
 - `tests/unit/` — pure functions, no DB.
+- Os testes (Vitest e Playwright) só rodam contra um banco cujo nome termina em `_test`
+  (`tests/testEnv.ts` aborta caso contrário): `.env.test` aponta para `app_db_test` no mesmo Postgres
+  do Docker. `npm run test:db:prepare` o cria e aplica as migrações (`migrate deploy`) e o seed. O
+  `app_db` de desenvolvimento nunca é tocado pelos testes.
 - `tests/integration/` — call route handlers or query functions directly against the real
   Postgres from `docker compose up -d` (no HTTP, no Next request context). This only works for
   code that doesn't touch `next/headers` (`cookies()`); anything session-dependent has to be an E2E
@@ -280,6 +300,35 @@ A migração é feita página por página e cada passo tem seu commit:
   dev` was previously found to leak accumulated rate-limiter state across runs and caused flaky
   failures). If a dev server is left running from manual testing before running `npm run test:e2e`
   by hand outside Playwright, kill it first (Playwright's own runs handle this automatically).
+- O `global-setup` do Playwright (`tests/e2e/global-setup.ts`) aquece o servidor importando
+  `@/lib/auth/session`; nesta máquina isso falha com `Cannot find module '@/lib/db'` (acontece também
+  na base do Gabriel, sem relação com a segurança). Contorno: `E2E_SKIP_WARMUP=1 npm run test:e2e`.
 - When adding a whole new test-only npm dependency category (e.g. a new assertion lib), check
   `package.json` engines/peer constraints first — this repo hit a `vitest@5` requiring
   `@types/node >= 22` while the scaffold shipped `@types/node ^20`.
+
+## Fluxo de git com o Gabriel
+
+O repositório oficial é `GabrielOshiro7/central-de-financas-mei` (remote `origin`); a base é a branch
+`landing-page-cfo-ia`. O remote `antigo` (`tatikawaaa/...`) é só um backup do trabalho anterior —
+**não dar push nele**. O Kauã é colaborador do repositório do Gabriel.
+
+- **Nunca commitar nem dar push direto em `landing-page-cfo-ia`.** Todo trabalho vai numa branch curta
+  criada a partir dela: `backend/<assunto>` (Kauã) ou `frontend/<assunto>` (Gabriel).
+- **Começar o dia:** `git fetch origin` e trazer a base para a sua branch
+  (`git merge origin/landing-page-cfo-ia`). Quem passa dias sem sincronizar gera os conflitos grandes
+  (a divisão de novembro tinha 17 arquivos em conflito).
+- **Enviar:** `git push -u origin backend/<assunto>` e abrir um PR para `landing-page-cfo-ia`. O outro
+  revisa e faz o merge; depois a branch é apagada. PRs pequenos, de 1 a 2 dias.
+- **Depois do merge de um PR:** `git checkout landing-page-cfo-ia && git pull` (a branch local só
+  acompanha o `origin`, sem commits próprios) e voltar a sincronizar as branches de trabalho.
+- **Migrações do Prisma:** antes de criar uma, `git fetch` e olhar `prisma/migrations` em
+  `origin/landing-page-cfo-ia`; o nome (timestamp) tem de ser **posterior** ao da última migração que já
+  está lá. Duas pessoas criando migração em paralelo: quem faz o merge depois renomeia a sua. Ao puxar
+  migrações novas: `npx prisma migrate dev` (banco de dev) e `npm run test:db:prepare` (banco de teste).
+- **Segurança é do Kauã** e a fronteira acima continua valendo: avisar o outro lado antes de mexer num
+  arquivo dele. Duas pessoas implementaram segurança em paralelo uma vez (cabeçalhos, limpeza de
+  sessões, limites de entrada) e o trabalho foi duplicado — combinar antes, por mensagem ou issue.
+- **Texto legal acoplado ao código:** o que a Política de Privacidade descreve (retenção, limpeza, dados
+  coletados) tem teste que o amarra ao código (`tests/unit/legal*.test.ts`). Mudou o código? O texto e a
+  versão da política mudam junto (Gabriel).
