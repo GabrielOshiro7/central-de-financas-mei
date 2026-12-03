@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { ClientFormModal } from "@/components/clientes/ClientFormModal";
 import { CREATE_BUTTON_CLASS, CreateButtonContent } from "@/components/CreateButton";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 
-export function NewClientButton() {
+export function NewClientButton({ phoneCountries }: { phoneCountries: PhoneCountriesInfo }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -17,7 +18,7 @@ export function NewClientButton() {
         <CreateButtonContent label="Novo cliente" />
       </button>
 
-      <ClientFormModal open={open} onClose={() => setOpen(false)} />
+      <ClientFormModal open={open} onClose={() => setOpen(false)} phoneCountries={phoneCountries} />
     </>
   );
 }

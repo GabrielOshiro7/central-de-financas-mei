@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { ClientPicker, CLIENT_SEARCH_DEBOUNCE_MS, type ClientOption } from "@/components/agenda/ClientPicker";
 import { useEnterToNextField } from "@/components/forms/useEnterToNextField";
+import { loadPhoneInput } from "@/components/ui/PhoneInput";
+
+// O seletor so repassa isto ao cadastro de cliente (PhoneInput); aqui nao importa.
+const PHONE_COUNTRIES = { recent: ["JP"], businessCountry: "JP" };
+
+// O campo de telefone do cadastro e carregado sob demanda: aqui ele ja esta carregado quando os testes montam o pop-up.
+beforeAll(async () => {
+  await loadPhoneInput();
+});
 
 // O pop-up de cadastro usa o roteador do Next (router.refresh) - aqui e um no-op.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
@@ -42,7 +51,7 @@ function Page({ onSubmit, initialClient }: { onSubmit: () => void; initialClient
   const [clientId, setClientId] = useState(initialClient?.id ?? "");
   return (
     <form {...enterNav} data-testid="page-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-      <ClientPicker clientId={clientId} initialClient={initialClient} onChange={setClientId} onError={() => {}} />
+      <ClientPicker clientId={clientId} initialClient={initialClient} onChange={setClientId} onError={() => {}} phoneCountries={PHONE_COUNTRIES} />
       <select aria-label="Adicionar serviço">
         <option value="">Adicionar serviço...</option>
       </select>
@@ -304,13 +313,15 @@ describe("ClientPicker - pop-up Criar novo cliente", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Criar novo cliente" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Carla Nova" } });
-    fireEvent.change(within(dialog).getByLabelText("Telefone (opcional)"), { target: { value: "11 99999-0000" } });
+    // Telefone com pais: escolhe o Brasil e digita so o numero nacional; o valor enviado leva o codigo do pais.
+    fireEvent.change(within(dialog).getByLabelText("País do telefone"), { target: { value: "BR" } });
+    fireEvent.change(within(dialog).getByLabelText("Telefone (opcional)"), { target: { value: "11999990000" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Salvar" })); });
     await flush();
 
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
     expect(post[0]).toBe("/api/clientes");
-    expect(JSON.parse(post[1].body)).toMatchObject({ name: "Carla Nova", phone: "11 99999-0000" });
+    expect(JSON.parse(post[1].body)).toMatchObject({ name: "Carla Nova", phone: "+55 11 99999 0000" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Carla Nova")).toBeTruthy();
     expect(screen.getByText("Trocar")).toBeTruthy();
@@ -368,6 +379,7 @@ describe("ClientPicker - uso no popup de novo agendamento", () => {
     return (
       <ClientPicker
         variant="plain"
+        phoneCountries={PHONE_COUNTRIES}
         clientId={clientId}
         initialClient={initialClient}
         onChange={setClientId}

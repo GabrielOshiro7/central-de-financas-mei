@@ -35,6 +35,8 @@ export function AgendaNewAppointment() {
   // So no navegador (createPortal precisa do document): false no servidor, true depois da hidratacao.
   const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  // Pedido de atualizar a Agenda assim que a URL limpa (sem ?novo=1) for assimilada pelo Next (ver handleSaved).
+  const refreshAfterClose = useRef(false);
   const guard = useRef<PopupGuard | null>(null);
   const popupSearch = useRef("");
   const unfolded = useRef(false);
@@ -87,6 +89,13 @@ export function AgendaNewAppointment() {
     return () => window.removeEventListener("popstate", onPopState);
   }, [shown]);
 
+  // Depois de salvar: com a URL ja sem ?novo=1 (o Next a assimilou), atualiza a Agenda para mostrar o novo agendamento.
+  useEffect(() => {
+    if (urlOpen || !refreshAfterClose.current) return;
+    refreshAfterClose.current = false;
+    router.refresh();
+  }, [urlOpen, router]);
+
   useEffect(() => {
     if (!savedMessage) return;
     const timer = setTimeout(() => setSavedMessage(null), SAVED_NOTICE_MS);
@@ -100,9 +109,11 @@ export function AgendaNewAppointment() {
   }
 
   function handleSaved(scheduledOn: string) {
+    refreshAfterClose.current = true;
     closePopup();
     setSavedMessage(`Agendamento salvo para ${formatDateKey(scheduledOn)}`);
-    router.refresh();
+    // Atualizar a lista so depois que o Next assimilou a URL limpa (sem ?novo=1): pedido antes, o servidor compara com a URL
+    // antiga que o roteador ainda guarda, responde "nada mudou" (flight vazio) e a lista so atualizava ao recarregar.
   }
 
   return (

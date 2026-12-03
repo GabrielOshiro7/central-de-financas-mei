@@ -1,6 +1,11 @@
 import type { InputHTMLAttributes } from "react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
+// Aparencia do campo de texto e do select (compartilhada com o PhoneInput).
+export const FIELD_BASE_CLASS =
+  "w-full border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100";
+const FIELD_CLASS = `mt-1 ${FIELD_BASE_CLASS}`;
+
 type FormFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   error?: string;
@@ -44,7 +49,7 @@ export function FormField({ label, error, hint, id, required, type, ...inputProp
           aria-required={isRequired}
           {...inputProps}
           aria-invalid={Boolean(error)}
-          className="mt-1 w-full border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+          className={FIELD_CLASS}
         />
       )}
       {hint && (

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { ClientType } from "@prisma/client";
 import { ConfirmDialog } from "@/components/financeiro/ConfirmDialog";
 import { ClientFormModal, type ClientFormInitial } from "@/components/clientes/ClientFormModal";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 import { CLIENT_TYPE_LABELS } from "@/lib/clients/options";
 
 export type ClientRow = {
@@ -27,7 +28,7 @@ export type ClientRow = {
   lastPurchaseDisplay: string | null;
 };
 
-export function ClientTable({ rows }: { rows: ClientRow[] }) {
+export function ClientTable({ rows, phoneCountries }: { rows: ClientRow[]; phoneCountries: PhoneCountriesInfo }) {
   const router = useRouter();
   const [editing, setEditing] = useState<ClientRow | null>(null);
   const [togglingActive, setTogglingActive] = useState<ClientRow | null>(null);
@@ -151,6 +152,7 @@ export function ClientTable({ rows }: { rows: ClientRow[] }) {
         <ClientFormModal
           open={Boolean(editing)}
           onClose={() => setEditing(null)}
+          phoneCountries={phoneCountries}
           initial={
             {
               id: editing.id,

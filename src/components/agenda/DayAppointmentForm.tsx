@@ -10,6 +10,7 @@ import { timingButtonClass } from "@/components/agenda/paymentTimingStyles";
 import { ServiceRows, servicesTotal, type DayServiceOption, type DayServiceRow } from "@/components/agenda/ServiceRows";
 import { InstallmentsEditor, sumInstallmentRows, type InstallmentRow } from "@/components/vendas/InstallmentsEditor";
 import { formatMoney, isIntegerCurrency } from "@/lib/money";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 import { isDateKey } from "@/lib/time/zoned";
 import { rebaseMonthlyDates } from "@/lib/installments/monthly";
 import { PAYMENT_METHOD_OPTIONS } from "@/lib/sales/options";
@@ -54,6 +55,7 @@ export function DayAppointmentForm({
   mode,
   initial,
   initialClient,
+  phoneCountries,
   services,
   categories,
   defaultCategoryId,
@@ -67,6 +69,8 @@ export function DayAppointmentForm({
   // Cliente ja escolhido ao abrir a tela (edicao, ou "agendar o proximo"); a
   // lista de clientes nao vem mais da pagina - o ClientPicker busca no servidor.
   initialClient?: ClientOption | null;
+  // Paises do Telefone/WhatsApp do cadastro de cliente (aberto pelo seletor de cliente).
+  phoneCountries: PhoneCountriesInfo;
   services: DayServiceOption[];
   categories: DayCategoryOption[];
   // Categoria de receita pre-selecionada na criacao ("Venda de serviços").
@@ -201,7 +205,7 @@ export function DayAppointmentForm({
         />
       </section>
 
-      <ClientPicker clientId={clientId} initialClient={initialClient} onChange={setClientId} onError={setError} optional={noValue} />
+      <ClientPicker clientId={clientId} initialClient={initialClient} onChange={setClientId} onError={setError} optional={noValue} phoneCountries={phoneCountries} />
 
       <ServiceRows services={localServices} setServices={setLocalServices} rows={rows} setRows={setRows} currency={currency} total={total} onError={setError} />
 

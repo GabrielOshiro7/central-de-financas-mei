@@ -43,6 +43,21 @@ describe("GET /api/agenda/new-form-data", () => {
     expect((await get()).status).toBe(401);
   });
 
+  it("devolve so CODIGOS de pais para o WhatsApp (usados recentemente + pais da empresa), nunca os numeros", async () => {
+    const a = await newBusiness("PC", "JPY");
+    await prisma.client.create({ data: { businessId: a.businessId, name: "Cliente Brasil PC", whatsapp: "+55 11 91234 5678" } });
+    await prisma.client.create({ data: { businessId: a.businessId, name: "Cliente Japao PC", phone: "+81 90 8888 7777" } });
+    session.user = a.user;
+    const { status, body } = await get(); // sem clientId: nenhum cliente e devolvido
+    expect(status).toBe(200);
+    expect(body.phoneCountries.businessCountry).toBe("JP");
+    expect([...body.phoneCountries.recent].sort()).toEqual(["BR", "JP"]);
+    const json = JSON.stringify(body);
+    expect(json).not.toContain("91234");
+    expect(json).not.toContain("8888");
+    expect(JSON.stringify(body.phoneCountries)).not.toMatch(/\d/);
+  });
+
   it("devolve so os servicos da empresa da sessao, categorias de receita, moeda e o hoje da empresa", async () => {
     const a = await newBusiness("A", "JPY");
     const b = await newBusiness("B", "BRL");

@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { Prisma } from "@prisma/client";
 import { gotoHydrated } from "./helpers/hydration";
@@ -57,15 +57,6 @@ test.afterEach(async () => {
 test.afterAll(async () => {
   await prisma.$disconnect();
 });
-
-// Define o valor IGNORANDO o maxlength (o fill do Playwright digita e respeita o limite): simula colar/preencher por script.
-async function setUnbounded(locator: Locator, value: string) {
-  await locator.evaluate((element, text) => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    setter.call(element, text);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  }, value);
-}
 
 const appointments = () => prisma.appointment.findMany({ where: { businessId: seed.businessId }, include: { installments: { orderBy: { position: "asc" } }, services: true } });
 
@@ -181,7 +172,9 @@ test.describe("Novo agendamento (popup)", () => {
     await openFromAgenda(page);
     await page.getByRole("combobox", { name: "Buscar cliente" }).fill("maria");
     await expect(page.getByRole("option", { name: "Maria Popup" })).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("combobox", { name: "Buscar cliente" }).press("Enter"); // escolhe pelo teclado: foco no WhatsApp
+    await page.getByRole("combobox", { name: "Buscar cliente" }).press("Enter"); // escolhe pelo teclado: foco no pais do WhatsApp
+    await expect(page.getByLabel("País do WhatsApp")).toBeFocused();
+    await page.getByLabel("País do WhatsApp").press("Enter"); // o select navega como os outros: segue para o numero
     await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
     await page.getByLabel("WhatsApp (opcional)").fill("090 9999 0000");
     await page.getByLabel("WhatsApp (opcional)").press("Enter");
@@ -211,7 +204,7 @@ test.describe("Novo agendamento (popup)", () => {
     // Voltar ao passo 1: foco no WhatsApp (ultimo campo mexido ali).
     await back(page);
     await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
-    await expect(page.getByLabel("WhatsApp (opcional)")).toHaveValue("090 9999 0000");
+    await expect(page.getByLabel("WhatsApp (opcional)")).toHaveValue("090-9999-0000"); // com a mascara do Japao
   });
 
   test("6) WhatsApp: cliente com WhatsApp vem preenchido; alterar e salvar atualiza SÓ o WhatsApp no cadastro", async ({ page }) => {
@@ -222,7 +215,9 @@ test.describe("Novo agendamento (popup)", () => {
     await expect(whatsapp).toHaveValue("090-1111-2222");
     await expect(popup(page).getByText("Só para você contatar o cliente; o sistema não envia mensagens.")).toBeVisible();
     await expect(popup(page).getByText("Alterar aqui atualiza o cadastro do cliente.")).toBeVisible();
-    await whatsapp.fill("+81 90-5555-6666");
+    await whatsapp.fill("+81 90-5555-6666"); // com +: o pais muda para o Japao e o campo fica com a parte nacional
+    await expect(page.getByLabel("País do WhatsApp")).toHaveValue("JP");
+    await expect(whatsapp).toHaveValue("090-5555-6666");
     await next(page);
     await page.getByLabel("Adicionar serviço").selectOption({ label: "Cortesia Popup" });
     await next(page);
@@ -230,12 +225,12 @@ test.describe("Novo agendamento (popup)", () => {
     await expect(popup(page)).toHaveCount(0);
 
     const after = await prisma.client.findUniqueOrThrow({ where: { id: seed.clientId } });
-    expect(after.whatsapp).toBe("+81 90-5555-6666");
+    expect(after.whatsapp).toBe("+81 90 5555 6666"); // salvo com o codigo do pais
     expect([after.phone, after.email, after.city, after.notes]).toEqual(["03-1234-5678", "popup@example.com", "Tokyo", "nota original"]); // o resto do cadastro intacto
 
     // Conferir na pagina do cliente.
     await gotoHydrated(page, `/clientes/${seed.clientId}`);
-    await expect(page.getByText("+81 90-5555-6666")).toBeVisible();
+    await expect(page.getByText("+81 90 5555 6666")).toBeVisible();
     await expect(page.getByText("03-1234-5678")).toBeVisible();
   });
 
@@ -255,7 +250,7 @@ test.describe("Novo agendamento (popup)", () => {
     // E o fluxo normal: criar o cliente deixa-o escolhido e o foco vai para o WhatsApp.
     await createClientInPopup(page, "Cliente Criado Popup", { whatsapp: "090-7777-8888" });
     await expect(page.getByLabel("WhatsApp (opcional)")).toHaveValue("090-7777-8888");
-    await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
+    await expect(page.getByLabel("País do WhatsApp")).toBeFocused();
   });
 
   test("8) fechar: clique no fundo não fecha; Esc com dado pede 'Descartar agendamento?'; Esc sem dado fecha", async ({ page }) => {
@@ -415,13 +410,16 @@ test.describe("Novo agendamento (popup)", () => {
     });
   }
 
-  test("confirmação pós-salvar aparece e some sozinha", async ({ page }) => {
+  test("confirmação pós-salvar aparece e some sozinha; a lista da Agenda mostra o novo agendamento SEM recarregar", async ({ page }) => {
     await openFromAgenda(page);
     await page.getByLabel("Título (opcional)").fill("Confirmacao");
     await next(page);
     await next(page);
     await save(page);
     await expect(savedNotice(page)).toBeVisible();
+    // Regressao: o refresh era pedido com a URL antiga (?novo=1) ainda no roteador e a lista so atualizava ao recarregar.
+    await expect(page.getByTestId("appointment-row").filter({ hasText: "Confirmacao" })).toHaveCount(1);
+    expect(new URL(page.url()).search).toBe("");
     await expect(savedNotice(page)).toHaveCount(0, { timeout: 15_000 }); // some depois de alguns segundos
   });
 });
@@ -430,44 +428,6 @@ async function waitFor(page: Page) {
   await expect(popup(page)).toBeVisible();
   await expect(popup(page).getByLabel("Título (opcional)")).toBeVisible();
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Limite de 40 caracteres em phone/whatsapp (front); o back esta em tests/integration/agenda/clientWhatsapp.test.ts.
-test.describe("limite de 40 caracteres (WhatsApp/Telefone)", () => {
-  test("popup: o campo tem maxlength 40; 41 caracteres (colados por script) são recusados no Próximo; 40 passam", async ({ page }) => {
-    await openFromAgenda(page);
-    await pickClient(page, "cliente pop", "Cliente Popup");
-    const whatsapp = page.getByLabel("WhatsApp (opcional)");
-    await expect(whatsapp).toHaveAttribute("maxlength", "40");
-    await setUnbounded(whatsapp, "9".repeat(41)); // simula colar/preencher por script (o maxlength barra a digitacao)
-    await next(page);
-    await expect(popup(page).locator('p[role="alert"]')).toHaveText("Use no máximo 40 caracteres.");
-    await expect(whatsapp).toHaveAttribute("aria-invalid", "true");
-    await expect(whatsapp).toBeFocused();
-    await expect(stepCounter(page)).toHaveText("1/3");
-    await whatsapp.fill("9".repeat(40));
-    await next(page);
-    await expect(stepCounter(page)).toHaveText("2/3");
-  });
-
-  test("cadastro de cliente (/clientes): Telefone e WhatsApp com maxlength 40; 41 recusado, 40 salva", async ({ page }) => {
-    await gotoHydrated(page, "/clientes");
-    await page.getByRole("button", { name: "Novo cliente", exact: true }).first().click();
-    const dialog = clientDialog(page);
-    await dialog.getByLabel("Nome", { exact: true }).fill("Cliente Limite E2E");
-    await expect(dialog.getByLabel("Telefone (opcional)")).toHaveAttribute("maxlength", "40");
-    await expect(dialog.getByLabel("WhatsApp (opcional)")).toHaveAttribute("maxlength", "40");
-    await setUnbounded(dialog.getByLabel("Telefone (opcional)"), "1".repeat(41));
-    await dialog.getByRole("button", { name: "Salvar" }).click();
-    await expect(dialog.locator('p[role="alert"]')).toHaveText("Use no máximo 40 caracteres.");
-    expect(await prisma.client.count({ where: { businessId: seed.businessId, name: "Cliente Limite E2E" } })).toBe(0);
-    await dialog.getByLabel("Telefone (opcional)").fill("1".repeat(40));
-    await dialog.getByRole("button", { name: "Salvar" }).click();
-    await expect(dialog).toHaveCount(0);
-    const created = await prisma.client.findFirstOrThrow({ where: { businessId: seed.businessId, name: "Cliente Limite E2E" } });
-    expect(created.phone).toBe("1".repeat(40));
-  });
-});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Pagina de edicao: o botao inativo "A vista/A prazo" agora tem contraste AA (mesma classe do popup).

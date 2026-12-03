@@ -55,6 +55,7 @@ test.describe("Etapa 6 - clientes", () => {
     await page.getByRole("button", { name: "Novo cliente", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Nome", { exact: true }).fill("João da Silva E2E");
+    await dialog.getByLabel("País do telefone").selectOption("BR");
     await dialog.getByLabel("Telefone (opcional)").fill("11999990000");
     await dialog.getByRole("button", { name: "Salvar" }).click();
     await expect(dialog).toHaveCount(0);

@@ -1,7 +1,7 @@
 {
   "source": "package-lock.json (dependências de produção, incluindo as transitivas)",
   "lockfileVersion": 3,
-  "fingerprint": "0e55fba1f8781981a38a968ca376b602329cba4cea180519f3591fda16ba87b0",
+  "fingerprint": "7664b63451dde47fee203cabbb8e0d34e2dac69a40cfffe0cf246f4bf48cd6ac",
   "packages": [
     {
       "name": "@emnapi/runtime",
@@ -571,6 +571,12 @@
     {
       "name": "lazystream",
       "version": "1.0.1",
+      "license": "MIT",
+      "category": "permissiva"
+    },
+    {
+      "name": "libphonenumber-js",
+      "version": "1.13.17",
       "license": "MIT",
       "category": "permissiva"
     },

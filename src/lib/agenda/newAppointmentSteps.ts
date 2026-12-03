@@ -35,6 +35,9 @@ export type AppointmentDraft = {
   title: string;
   clientId: string;
   whatsapp: string;
+  // WhatsApp do cliente como foi carregado (o popup preenche) e o problema que o campo viu no que o usuario digitou.
+  originalWhatsapp?: string;
+  whatsappProblem?: string | null;
   rows: DraftRow[];
   scheduledOn: string;
   notes: string;
@@ -90,6 +93,11 @@ export function validateStep(step: StepId, draft: AppointmentDraft, total: numbe
       // Tudo opcional aqui (as regras cruzadas dependem dos servicos, passo 2); so o tamanho do WhatsApp e conferido.
       if (draft.whatsapp.trim().length > CLIENT_CONTACT_MAX_LENGTH) {
         return { step, message: CLIENT_CONTACT_TOO_LONG, fieldId: "clientWhatsapp" };
+      }
+      // Numero MEXIDO que o campo ja sabe ser invalido (o servidor confere de novo ao salvar); o que veio do cadastro, sem
+      // mexer, segue como esta.
+      if (draft.whatsappProblem && draft.whatsapp.trim() !== (draft.originalWhatsapp ?? "").trim()) {
+        return { step, message: draft.whatsappProblem, fieldId: "clientWhatsapp" };
       }
       return null;
     case "servicos": {
