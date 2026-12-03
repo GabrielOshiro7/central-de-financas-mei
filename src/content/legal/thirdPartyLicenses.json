@@ -1,14 +1,8 @@
 {
   "source": "package-lock.json (dependências de produção, incluindo as transitivas)",
   "lockfileVersion": 3,
-  "fingerprint": "0e55fba1f8781981a38a968ca376b602329cba4cea180519f3591fda16ba87b0",
+  "fingerprint": "ad52b8c75658720bb11874b9874ad7069bce914af5a4e64934d010a567c28990",
   "packages": [
-    {
-      "name": "@emnapi/runtime",
-      "version": "1.11.3",
-      "license": "MIT",
-      "category": "permissiva"
-    },
     {
       "name": "@fast-csv/format",
       "version": "4.3.5",
@@ -35,241 +29,241 @@
     },
     {
       "name": "@img/sharp-darwin-arm64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-darwin-x64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-freebsd-wasm32",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-libvips-darwin-arm64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-darwin-x64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linux-arm",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linux-arm64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linux-ppc64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linux-riscv64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linux-s390x",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linux-x64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linuxmusl-arm64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-libvips-linuxmusl-x64",
-      "version": "1.3.3",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-linux-arm",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linux-arm64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linux-ppc64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linux-riscv64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linux-s390x",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linux-x64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linuxmusl-arm64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-linuxmusl-x64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-wasm32",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-webcontainers-wasm32",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@img/sharp-win32-arm64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0 AND LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-win32-ia32",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0 AND LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@img/sharp-win32-x64",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0 AND LGPL-3.0-or-later",
       "category": "copyleft-fraco"
     },
     {
       "name": "@next/env",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-darwin-arm64",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-darwin-x64",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-linux-arm64-gnu",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-linux-arm64-musl",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-linux-x64-gnu",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-linux-x64-musl",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-win32-arm64-msvc",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@next/swc-win32-x64-msvc",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
     {
       "name": "@prisma/adapter-pg",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@prisma/client",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@prisma/client-runtime-utils",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@prisma/debug",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
     {
       "name": "@prisma/driver-adapter-utils",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "license": "Apache-2.0",
       "category": "permissiva"
     },
@@ -502,12 +496,6 @@
       "category": "permissiva"
     },
     {
-      "name": "fsevents",
-      "version": "2.3.2",
-      "license": "MIT",
-      "category": "permissiva"
-    },
-    {
       "name": "fstream",
       "version": "1.0.12",
       "license": "ISC",
@@ -702,7 +690,7 @@
     },
     {
       "name": "next",
-      "version": "16.3.4",
+      "version": "16.4.5",
       "license": "MIT",
       "category": "permissiva"
     },
@@ -888,7 +876,7 @@
     },
     {
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "license": "ISC",
       "category": "permissiva"
     },
@@ -900,7 +888,7 @@
     },
     {
       "name": "sharp",
-      "version": "0.35.4",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "category": "permissiva"
     },

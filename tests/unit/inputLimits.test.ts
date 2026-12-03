@@ -20,7 +20,7 @@ describe("limites de tamanho da entrada", () => {
 
   it("senha no limite exato continua valida", () => {
     const ok = "a".repeat(LIMITS.password);
-    expect(registerSchema.safeParse({ name: "Ana", email: "a@b.com", password: ok, confirmPassword: ok }).success).toBe(true);
+    expect(registerSchema.safeParse({ name: "Ana", email: "a@b.com", password: ok, confirmPassword: ok, acceptTerms: true }).success).toBe(true);
   });
 
   it("nome e e-mail da conta tem teto", () => {

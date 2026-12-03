@@ -1,4 +1,4 @@
-import { NextResponse, after } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { cleanupExpiredAuthDataSafely } from "@/lib/auth/cleanup";
@@ -71,13 +71,16 @@ export async function POST(request: Request) {
       }),
     ]);
 
-    // Limpeza oportunista de sessoes/links vencidos de todos os usuarios. after(): roda DEPOIS de
-    // a resposta ser enviada (nao atrasa a resposta) e o Next.js garante que termine, inclusive
-    // em plataformas serverless. Nunca lanca (falha so gera log). Ver src/lib/auth/cleanup.ts.
-    after(() => cleanupExpiredAuthDataSafely());
-
     const resetUrl = `${process.env.APP_URL ?? "http://localhost:3000"}/reset-password/${rawToken}`;
     await emailService.sendPasswordResetEmail(user.email, resetUrl);
+
+    // Limpeza oportunista de sessoes/links vencidos de todos os usuarios (so quando o e-mail
+    // tem cadastro). Este codigo JA roda depois de a resposta sair (runAfterResponse acima, que
+    // usa after()), entao a limpeza e apenas aguardada aqui: chamar after() de dentro de outro
+    // after() nao funciona fora do escopo da requisicao, e a limpeza vem por ultimo para nunca
+    // atrasar nem impedir o envio do e-mail. Nunca lanca (falha so gera log). Ver
+    // src/lib/auth/cleanup.ts.
+    await cleanupExpiredAuthDataSafely();
   });
 
   return NextResponse.json({ message: GENERIC_MESSAGE });

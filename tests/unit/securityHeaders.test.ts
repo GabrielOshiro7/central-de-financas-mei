@@ -91,10 +91,15 @@ describe("next.config.ts", () => {
     const config = await loadConfig();
     expect(config.poweredByHeader).toBe(false);
     const rules = await config.headers!();
-    expect(rules).toHaveLength(1);
+    expect(rules).toHaveLength(2);
     expect(rules[0].source).toBe("/:path*"); // páginas, API e arquivos estáticos
     expect(rules[0].headers.map((h) => h.key)).not.toContain("Strict-Transport-Security");
     expect(asMap(rules[0].headers)["X-Frame-Options"]).toBe("DENY");
+    // CSP aplicada (com 'unsafe-inline' por ora; a CSP com nonce roda em modo observacao no proxy).
+    expect(asMap(rules[0].headers)["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
+    // /reset-password vem DEPOIS (a ultima regra vence): o token esta na URL, nao vai no Referer.
+    expect(rules[1].source).toBe("/reset-password/:path*");
+    expect(asMap(rules[1].headers)["Referrer-Policy"]).toBe("no-referrer");
   });
 
   it("simulando produção: o HSTS aparece", async () => {

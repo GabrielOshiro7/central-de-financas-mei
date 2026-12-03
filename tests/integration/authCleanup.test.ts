@@ -24,6 +24,13 @@ vi.mock("next/server", async (importOriginal) => ({
     afterQueue.tasks.push(task);
   },
 }));
+// recordAudit (trilha de auditoria) tambem agenda uma tarefa com after(); aqui o foco e so a
+// limpeza, entao a gravacao da auditoria e desligada. A auditoria tem testes proprios
+// (tests/integration/auditLog.test.ts).
+vi.mock("@/lib/audit/record", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/audit/record")>()),
+  recordAudit: () => {},
+}));
 async function runAfterTasks(): Promise<void> {
   const tasks = afterQueue.tasks.splice(0);
   await Promise.all(tasks.map((task) => task()));
@@ -240,7 +247,7 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
     expect(afterQueue.tasks).toHaveLength(1); // agendada, nunca executada aqui
   });
 
-  it("criar o link de recuperação agenda a limpeza; se ela falhar, a resposta já foi a mesma", async () => {
+  it("criar o link de recuperação: a limpeza roda dentro da tarefa de depois da resposta; se ela falhar, o link e o e-mail já saíram", async () => {
     const user = await newUser();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(prisma.session, "findMany").mockRejectedValue(new Error("banco fora do ar"));
@@ -248,11 +255,13 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
     const res = await postForgot(forgotRequest(user.email));
     expect(res.status).toBe(200);
     expect((await res.json()).message).toBe("Se este e-mail existir, você receberá um link.");
-    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(1); // o link foi criado
+    // O reset de senha faz TODO o trabalho depois da resposta (tempo igual com ou sem conta).
     expect(afterQueue.tasks).toHaveLength(1);
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
     expect(error).not.toHaveBeenCalled();
 
     await expect(runAfterTasks()).resolves.toBeUndefined();
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(1); // o link foi criado
     expect(error).toHaveBeenCalledWith(expect.stringContaining("[auth-cleanup]"));
   });
 
@@ -268,9 +277,14 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } } })).toBe(1);
   });
 
-  it("e-mail que não existe: nenhum link é criado e nada é agendado", async () => {
+  it("e-mail que não existe: a resposta é a mesma, nenhum link é criado e a limpeza não roda", async () => {
+    const spy = vi.spyOn(prisma.session, "findMany");
+    const before = await prisma.passwordResetToken.count();
     const res = await postForgot(forgotRequest(`nao-existe-${Date.now()}@example.com`));
     expect(res.status).toBe(200);
-    expect(afterQueue.tasks).toHaveLength(0);
+    expect(afterQueue.tasks).toHaveLength(1); // a tarefa existe sempre: o tempo nao revela se ha conta
+    await runAfterTasks();
+    expect(await prisma.passwordResetToken.count()).toBe(before);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

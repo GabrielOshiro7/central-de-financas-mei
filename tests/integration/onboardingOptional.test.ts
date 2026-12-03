@@ -8,7 +8,13 @@ import { PATCH as patchBusiness } from "@/app/api/business/route";
 // faturamento medio nao sao usados por nenhuma funcao do sistema, entao sao OPCIONAIS (podem ser
 // pulados). Nome e moeda continuam obrigatorios. Pular nunca apaga uma resposta que ja existia.
 const session = vi.hoisted(() => ({ user: null as null | { id: string; name: string; email: string; themePreference: null } }));
-vi.mock("@/lib/auth/cookies", () => ({ getCurrentUser: async () => session.user }));
+// getCurrentUserWithSession: o PATCH /api/business exige reautenticacao recente (step-up); aqui a sessao
+// simulada ja esta elevada. A recusa sem elevacao tem teste proprio.
+vi.mock("@/lib/auth/cookies", () => ({
+  getCurrentUser: async () => session.user,
+  getCurrentUserWithSession: async () =>
+    session.user ? { user: session.user, sessionId: "teste", elevatedUntil: new Date(Date.now() + 5 * 60 * 1000) } : null,
+}));
 
 const createdUserIds: string[] = [];
 

@@ -48,11 +48,17 @@ describe("Política de Privacidade: remoção de sessões e links vencidos", () 
   });
 
   it("a limpeza roda de fato: login e recuperação de senha a disparam por after() do Next", () => {
-    for (const route of ["src/app/api/auth/login/route.ts", "src/app/api/auth/forgot-password/route.ts"]) {
-      const source = read(route);
-      expect(source, route).toContain("after(() => cleanupExpiredAuthDataSafely())");
-      expect(source, route).toMatch(/import \{[^}]*\bafter\b[^}]*\} from "next\/server"/);
-    }
+    // Login: after() direto.
+    const login = read("src/app/api/auth/login/route.ts");
+    expect(login).toContain("after(() => cleanupExpiredAuthDataSafely())");
+    expect(login).toMatch(/import \{[^}]*\bafter\b[^}]*\} from "next\/server"/);
+
+    // Recuperacao de senha: todo o trabalho ja roda dentro de runAfterResponse (que usa after());
+    // a limpeza e aguardada la dentro, so quando o e-mail tem cadastro (nao se aninha after()).
+    const forgot = read("src/app/api/auth/forgot-password/route.ts");
+    expect(forgot).toContain("runAfterResponse(");
+    expect(forgot).toContain("await cleanupExpiredAuthDataSafely();");
+    expect(forgot.indexOf("if (!user) return;")).toBeLessThan(forgot.indexOf("await cleanupExpiredAuthDataSafely();"));
   });
 
   it("a Política vigente tem resumo e a mudança sobre sessões e links vencidos tem o seu (entrada histórica 0.4)", () => {
