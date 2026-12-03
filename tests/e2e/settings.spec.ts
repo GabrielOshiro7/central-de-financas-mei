@@ -161,12 +161,12 @@ test.describe("configuracoes - dados da empresa exigem reautenticacao", () => {
     await expect(reauthDialog).toBeVisible();
 
     // senha errada: nada e salvo
-    await reauthDialog.getByLabel("Senha").fill("senhaErrada999");
+    await reauthDialog.getByLabel("Senha", { exact: true }).fill("senhaErrada999");
     await reauthDialog.getByRole("button", { name: "Confirmar" }).click();
     await expect(reauthDialog.getByText("Senha incorreta.")).toBeVisible();
 
     // senha correta: a sessao e elevada e o envio original e refeito
-    await reauthDialog.getByLabel("Senha").fill(PASSWORD);
+    await reauthDialog.getByLabel("Senha", { exact: true }).fill(PASSWORD);
     await reauthDialog.getByRole("button", { name: "Confirmar" }).click();
     await expect(page.getByText("Dados atualizados com sucesso.")).toBeVisible();
     await expect(reauthDialog).toHaveCount(0);

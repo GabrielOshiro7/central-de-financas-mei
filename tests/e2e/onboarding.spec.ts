@@ -155,7 +155,7 @@ test.describe("onboarding", () => {
     // Seguranca (fase 2): alterar a empresa exige reautenticacao recente; o
     // formulario abre o modal de senha e refaz o envio ao confirmar.
     const reauthDialog = page.getByRole("alertdialog", { name: "Confirme sua senha" });
-    await reauthDialog.getByLabel("Senha").fill(PASSWORD);
+    await reauthDialog.getByLabel("Senha", { exact: true }).fill(PASSWORD);
     await reauthDialog.getByRole("button", { name: "Confirmar" }).click();
     await expect(page.getByText("Dados atualizados com sucesso.")).toBeVisible();
 

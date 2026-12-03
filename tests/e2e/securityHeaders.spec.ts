@@ -42,8 +42,11 @@ test.describe("cabeçalhos de segurança", () => {
       expect(csp).toContain("frame-ancestors 'none'");
       expect(csp).toContain("object-src 'none'");
       expect(nonceOf(csp), `${path}: nonce`).toBeTruthy();
-      // So observacao: nada e bloqueado.
-      expect(res.headers()["content-security-policy"], `${path}: sem CSP de bloqueio`).toBeUndefined();
+      // A CSP aplicada (next.config.ts, ainda com 'unsafe-inline') convive com a de observacao: esta,
+      // com nonce, so registra violacoes e substitui a aplicada quando nao houver nenhuma.
+      const enforced = res.headers()["content-security-policy"];
+      expect(enforced, `${path}: CSP aplicada`).toContain("default-src 'self'");
+      expect(enforced, `${path}: a aplicada nao usa nonce`).not.toContain("nonce-");
     }
   });
 
