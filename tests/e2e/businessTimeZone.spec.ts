@@ -67,9 +67,9 @@ async function expectCompanyClock(
   page: Page,
   opts: { today: string; entryDay: string; billDue: string; city: string; timedAppointmentId: string }
 ) {
-  // Lancamento ja existente: mesmo dia, qualquer que seja o fuso (90 dias:
+  // Lancamento ja existente: mesmo dia, qualquer que seja o fuso (3 meses:
   // o padrao da lista e o mes corrente, que pode nao conter o dia).
-  await gotoHydrated(page, "/financeiro/receitas?period=LAST_90_DAYS");
+  await gotoHydrated(page, "/financeiro/receitas?period=LAST_3_MONTHS");
   const entryRow = page.getByRole("row", { name: new RegExp(ENTRY_DESCRIPTION) });
   await expect(entryRow).toBeVisible();
   await expect(entryRow.getByText(formatDateKey(opts.entryDay))).toBeVisible();

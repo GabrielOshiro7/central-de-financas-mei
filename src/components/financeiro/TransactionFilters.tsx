@@ -2,7 +2,7 @@
 
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { PERIOD_OPTIONS, DEFAULT_PERIOD, type PeriodKey } from "@/lib/finance/period";
+import { PERIOD_OPTIONS, DEFAULT_PERIOD, parsePeriodParam, type PeriodKey } from "@/lib/finance/period";
 import { SOURCE_OPTIONS } from "@/lib/finance/options";
 
 export type FilterCategoryOption = { id: string; name: string };
@@ -21,7 +21,8 @@ export function TransactionFilters({
   const panelRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLDivElement>(null);
 
-  const period = (searchParams.get("period") as PeriodKey | null) ?? DEFAULT_PERIOD;
+  // Link salvo com uma opcao antiga: o seletor mostra o padrao, como o servidor.
+  const period = parsePeriodParam(searchParams.get("period"));
 
   // A ação fica à direita (ml-auto) enquanto cabe na mesma linha dos
   // filtros; quando o painel quebra linha ela vai pro fim com largura total.

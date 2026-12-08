@@ -88,7 +88,7 @@ export function BillsForecastPanel({ bills, currency }: { bills: BillDashboardIn
             Saldo previsto (previsão) = recebimentos futuros − pagamentos futuros. Não é o saldo bancário real.
           </p>
         </div>
-        <p className={`text-lg font-semibold ${netPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+        <p className={`text-lg font-semibold ${netPositive ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
           {formatMoney(forecast.projectedNet, currency)}
         </p>
       </div>

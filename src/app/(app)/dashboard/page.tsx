@@ -5,7 +5,7 @@ import { materializeRecurringEntries } from "@/lib/finance/recurring/materialize
 import { materializeRecurringBills } from "@/lib/finance/bills/materialize";
 import { autoCompleteDueAppointments } from "@/lib/agenda/autoComplete";
 import { getDashboardData } from "@/lib/finance/dashboardService";
-import { DASHBOARD_PERIOD_OPTIONS, DEFAULT_PERIOD, parseCustomRangeParams, type PeriodKey } from "@/lib/finance/period";
+import { PERIOD_OPTIONS, DEFAULT_PERIOD, parseCustomRangeParams, type PeriodKey } from "@/lib/finance/period";
 import { marginPointsDelta } from "@/lib/finance/calculations";
 import { formatMoney } from "@/lib/money";
 import { formatPercent, formatVariation, formatPercentagePoints, formatDateRange } from "@/lib/finance/format";
@@ -32,8 +32,7 @@ import { clockFor, formatInstant } from "@/lib/time/zoned";
 // Titulo da aba/janela (WCAG 2.4.2): descreve a pagina; o sufixo vem do template do layout raiz.
 export const metadata = { title: "Dashboard" };
 
-// A Visao Geral tem lista propria de periodos (DASHBOARD_PERIOD_OPTIONS).
-const VALID_PERIODS = new Set<string>(DASHBOARD_PERIOD_OPTIONS.map((o) => o.value));
+const VALID_PERIODS = new Set<string>(PERIOD_OPTIONS.map((o) => o.value));
 
 function directionFor(value: { isZero: () => boolean; isPositive: () => boolean } | null): "up" | "down" | "flat" {
   if (value === null || value.isZero()) return "flat";
@@ -79,7 +78,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const endParam = typeof searchParams.end === "string" ? searchParams.end : null;
   const customRange = period === "CUSTOM" ? parseCustomRangeParams(startParam, endParam) : undefined;
   const effectivePeriod: PeriodKey = period === "CUSTOM" && !customRange ? DEFAULT_PERIOD : period;
-  const periodLabel = DASHBOARD_PERIOD_OPTIONS.find((o) => o.value === effectivePeriod)?.label ?? "Este mês";
+  const periodLabel = PERIOD_OPTIONS.find((o) => o.value === effectivePeriod)?.label ?? "Este mês";
 
   const currency = business.currency ?? "BRL";
   const businessName = business.name ?? "Minha empresa";

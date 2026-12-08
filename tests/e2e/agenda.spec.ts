@@ -583,8 +583,8 @@ test.describe("Agenda - desfazer conclusão (A4)", () => {
     await expect(appointment.getByText("Concluído", { exact: true })).toBeVisible();
     const saleNumber = /#(\d+)/.exec((await appointment.getByRole("link", { name: /Ver venda #\d+/ }).textContent()) ?? "")![1];
 
-    // 90 dias: ontem pode ser do mes anterior (o padrao da lista e o mes corrente).
-    await gotoHydrated(page, "/financeiro/receitas?period=LAST_90_DAYS");
+    // 3 meses: ontem pode ser do mes anterior (o padrao da lista e o mes corrente).
+    await gotoHydrated(page, "/financeiro/receitas?period=LAST_3_MONTHS");
     const revenueRow = page.getByRole("row", { name: new RegExp(`Venda #${saleNumber}\\b`) });
     await expect(revenueRow.getByText(formatDateKey(yesterday))).toBeVisible();
     await expect(revenueRow.getByText("R$ 70,00")).toBeVisible();

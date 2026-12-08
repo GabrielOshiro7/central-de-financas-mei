@@ -17,7 +17,7 @@ export function CashForecastNote({ forecast, currency }: { forecast: ForecastBal
         Previsão de contas a pagar e a receber
       </p>
       <p
-        className={`mt-1 text-lg font-semibold ${netPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
+        className={`mt-1 text-lg font-semibold ${netPositive ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
       >
         {formatMoney(forecast.projectedNet, currency)}
       </p>

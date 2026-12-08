@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { DASHBOARD_PERIOD_OPTIONS, DEFAULT_PERIOD, type PeriodKey } from "@/lib/finance/period";
+import { PERIOD_OPTIONS, DEFAULT_PERIOD, parsePeriodParam, type PeriodKey } from "@/lib/finance/period";
 
-// Filtro global do dashboard (secao 6 da Etapa 4): so o PERIODO (lista propria
-// da Visao Geral), afetando TODOS os componentes da pagina via searchParams (nao
+// Filtro global do dashboard (secao 6 da Etapa 4): so o PERIODO (as opcoes de
+// src/lib/finance/period.ts), afetando TODOS os componentes da pagina via searchParams (nao
 // ha filtro independente por grafico/card). A comparacao nao e mais escolhida: e
 // sempre com o periodo anterior equivalente (o cabecalho mostra o intervalo).
 export function DashboardFilters() {
@@ -13,7 +13,7 @@ export function DashboardFilters() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const period = (searchParams.get("period") as PeriodKey | null) ?? DEFAULT_PERIOD;
+  const period = parsePeriodParam(searchParams.get("period"));
 
   // Estado local para o par De/Ate: evita perder o primeiro valor numa
   // digitacao rapida dos dois campos (mesmo padrao de TransactionFilters
@@ -50,7 +50,7 @@ export function DashboardFilters() {
           }}
           className="border border-gray-300 px-3 py-2 text-sm text-gray-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
         >
-          {DASHBOARD_PERIOD_OPTIONS.map((opt) => (
+          {PERIOD_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

@@ -144,7 +144,7 @@ test.describe("Enter no último campo envia uma vez", () => {
     });
     const reauths = countRequests(page, "POST", "/api/auth/reauth");
     await slowDown(page, "/api/auth/reauth");
-    await gotoHydrated(page, "/financeiro/receitas?period=LAST_90_DAYS");
+    await gotoHydrated(page, "/financeiro/receitas?period=LAST_3_MONTHS");
     await page.getByRole("row", { name: /Lancamento Reauth Enter/ }).getByRole("button", { name: "Excluir" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Excluir" }).click();
     const dialog = page.getByRole("alertdialog", { name: "Confirme sua senha" });
