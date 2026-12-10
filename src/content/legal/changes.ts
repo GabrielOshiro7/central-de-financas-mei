@@ -42,6 +42,7 @@ export const PRIVACY_CHANGES: VersionChange[] = [
     summary: [
       "Passa a dizer que o endereço IP e o user agent (identificação do navegador) são gravados num registro de segurança da conta, para detectar acesso indevido e abuso, e que esse registro é guardado por 1 ano.",
       "Corrige o texto anterior, que dizia que o IP não era gravado no banco de dados.",
+      "Passa a descrever a verificação em duas etapas (aplicativo autenticador): o segredo é guardado cifrado, os códigos de recuperação só como hash, e os novos eventos entram no registro de segurança.",
     ],
   },
 ];

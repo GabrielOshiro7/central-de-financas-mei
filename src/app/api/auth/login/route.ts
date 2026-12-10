@@ -8,7 +8,9 @@ import { recordAudit, emailHash } from "@/lib/audit/record";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { loginSchema, normalizeEmail } from "@/lib/validation/auth";
-import { THEME_COOKIE, themeCookieOptions, themeFromPreference } from "@/lib/theme";
+import { loginSuccessResponse } from "@/lib/auth/loginResponse";
+import { LOGIN_CHALLENGE_COOKIE, createLoginChallenge, loginChallengeCookieOptions } from "@/lib/auth/twoFactor";
+import type { LoginTwoFactorRequiredResponse } from "@/lib/auth/twoFactorTypes";
 
 // Tres limites independentes (seguranca, fase 1):
 // - IP+e-mail: o limite original, mais apertado.
@@ -77,6 +79,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
+  // 2FA ligado: a senha so abre a primeira etapa. NAO ha sessao nem LOGIN_SUCCESS ainda; nasce um
+  // desafio (cookie httpOnly de 5 min) e a sessao so e criada em POST /api/auth/login/2fa, depois do
+  // codigo. Quem nao tem 2FA nunca entra neste if: o fluxo abaixo e o de sempre.
+  if (user.twoFactorEnabledAt) {
+    const { token } = await createLoginChallenge(user.id, rememberMe);
+    const challengeResponse = NextResponse.json({ twoFactorRequired: true } satisfies LoginTwoFactorRequiredResponse);
+    challengeResponse.cookies.set(LOGIN_CHALLENGE_COOKIE, token, loginChallengeCookieOptions());
+    return challengeResponse;
+  }
+
   await createUserSession(user.id, rememberMe);
   recordAudit({ action: "LOGIN_SUCCESS", userId: user.id, request, metadata: { rememberMe } });
 
@@ -86,13 +98,5 @@ export async function POST(request: Request) {
   // src/lib/auth/cleanup.ts.
   after(() => cleanupExpiredAuthDataSafely());
 
-  // O tema salvo no banco passa a valer neste navegador: atualiza o cookie "theme" e
-  // devolve o tema para o cliente aplicar na hora (sem escolha salva: nada muda).
-  const theme = themeFromPreference(user.themePreference);
-  const response = NextResponse.json({
-    user: { id: user.id, name: user.name, email: user.email },
-    theme,
-  });
-  if (theme) response.cookies.set(THEME_COOKIE, theme, themeCookieOptions);
-  return response;
+  return loginSuccessResponse(user);
 }

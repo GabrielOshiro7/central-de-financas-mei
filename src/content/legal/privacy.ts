@@ -89,7 +89,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         {
           type: "ul",
           items: [
-            "o tipo do evento: login concluído ou que falhou, saída (logout), cadastro, troca de senha, pedido e conclusão de recuperação de senha, confirmação de senha (com sucesso ou falha), alteração do nome do perfil, alteração dos dados da empresa, exclusão de lançamento e importação de lançamentos confirmada;",
+            "o tipo do evento: login concluído ou que falhou, saída (logout), cadastro, troca de senha, pedido e conclusão de recuperação de senha, confirmação de senha (com sucesso ou falha), alteração do nome do perfil, alteração dos dados da empresa, exclusão de lançamento, importação de lançamentos confirmada, verificação em duas etapas ligada ou desligada, código da verificação em duas etapas digitado errado, uso de um código de recuperação e geração de novos códigos de recuperação;",
             "a data e a hora do evento;",
             "o usuário e a empresa envolvidos, quando houver;",
             "o endereço IP da conexão e o user agent (a identificação do navegador e do sistema operacional que o navegador envia, cortada num tamanho máximo);",
@@ -99,6 +99,10 @@ export const PRIVACY_POLICY: LegalDocument = {
         {
           type: "p",
           text: "Quando o e-mail digitado num login que falhou ou num pedido de recuperação de senha entra no registro, ele é guardado só como hash (SHA-256), nunca em texto. Senhas, links de recuperação, identificadores de sessão e qualquer informação com cara de segredo nunca são gravados. Tentativas de login e de recuperação de senha com e-mails sem cadastro também entram no registro.",
+        },
+        {
+          type: "p",
+          text: "Se você ligar a verificação em duas etapas (aplicativo autenticador), o Serviço guarda no banco de dados o segredo do autenticador, sempre cifrado, e os códigos de recuperação, só como hash (nunca em texto). Os códigos digitados nunca são gravados, nem no registro de segurança. Os dados da etapa de código de um login em andamento (um identificador aleatório guardado só como hash, a contagem de tentativas e a escolha de manter a sessão) valem por 5 minutos.",
         },
       ],
     },
