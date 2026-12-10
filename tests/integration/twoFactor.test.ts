@@ -318,8 +318,10 @@ describe("login com 2FA", () => {
     expect(limited).toBeGreaterThan(0);
   });
 
-  it("reset de senha NAO desliga o 2FA", async () => {
+  it("reset de senha NAO desliga o 2FA, mas mata o desafio de login aberto com a senha antiga", async () => {
     const { user } = await userWith2fa();
+    const { token } = await passwordStep(user.email);
+    expect(await prisma.loginChallenge.count({ where: { userId: user.id } })).toBe(1);
     const raw = generateResetToken();
     await prisma.passwordResetToken.create({
       data: { userId: user.id, tokenHash: hashResetToken(raw), expiresAt: new Date(Date.now() + 60_000) },
@@ -330,6 +332,8 @@ describe("login com 2FA", () => {
     expect(after.twoFactorEnabledAt).not.toBeNull();
     expect(after.totpSecret).not.toBeNull();
     expect(await prisma.recoveryCode.count({ where: { userId: user.id } })).toBe(10);
+    expect(await prisma.loginChallenge.count({ where: { userId: user.id } })).toBe(0);
+    expect((await secondStep(token, { code: "000000" })).status).toBe(401);
   });
 });
 

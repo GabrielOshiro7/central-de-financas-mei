@@ -56,6 +56,8 @@ export async function POST(request: Request) {
     await tx.user.update({ where: { id: resetToken.userId }, data: { passwordHash } });
     await tx.passwordResetToken.deleteMany({ where: { userId: resetToken.userId, id: { not: resetToken.id } } });
     await tx.session.deleteMany({ where: { userId: resetToken.userId } });
+    // Login em duas etapas aberto com a senha ANTIGA (2FA): nao pode seguir valendo depois da troca.
+    await tx.loginChallenge.deleteMany({ where: { userId: resetToken.userId } });
     return resetToken.userId;
   });
 
