@@ -25,24 +25,7 @@ export const PENDING_FINANCEIRO_ROUTES: readonly string[] = [
 ];
 
 // Bloco 2: vendas, agenda, clientes e produtos.
-export const PENDING_OPERACAO_ROUTES: readonly string[] = [
-  "agenda/[id]/complete/route.ts",
-  "agenda/[id]/route.ts",
-  "agenda/[id]/status/route.ts",
-  "agenda/[id]/undo/route.ts",
-  "agenda/new-form-data/route.ts",
-  "agenda/route.ts",
-  "clientes/[id]/active/route.ts",
-  "clientes/[id]/route.ts",
-  "clientes/route.ts",
-  "clientes/search/route.ts",
-  "produtos/route.ts",
-  "vendas/[id]/cancel/route.ts",
-  "vendas/[id]/complete/route.ts",
-  "vendas/[id]/confirm/route.ts",
-  "vendas/[id]/route.ts",
-  "vendas/route.ts",
-];
+export const PENDING_OPERACAO_ROUTES: readonly string[] = [];
 
 // Bloco 3: conta, empresa, insights, legal e onboarding.
 export const PENDING_CONTA_ROUTES: readonly string[] = [

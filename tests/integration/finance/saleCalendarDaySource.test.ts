@@ -33,7 +33,7 @@ async function login(timezone: string) {
   const user = await prisma.user.create({
     data: { name: "Teste F6c", email: `f6c-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6c ${timezone}`, currency: "BRL", timezone } });
+  const business = await prisma.business.create({ data: { userId: user.id, onboardingCompleted: true, name: `Empresa F6c ${timezone}`, currency: "BRL", timezone } });
   created.push({ userId: user.id, businessId: business.id });
   session.user = { id: user.id, name: user.name, email: user.email };
   const client = await prisma.client.create({ data: { businessId: business.id, name: "Cliente F6c" } });
@@ -49,7 +49,8 @@ async function postSaleByRoute(clientId: string, installments: unknown[]) {
     jsonRequest("http://test/api/vendas", {
       clientRequestId: randomUUID(), status: "CONFIRMED", clientId, categoryId: revenueCategoryId, saleDate: "2026-10-20",
       items: [{ description: "Item", quantity: 1, unitPrice: 300 }], paymentMethod: "PIX", installments,
-    })
+    }),
+    {}
   );
   expect(res.status).toBe(201);
   const { id } = (await res.json()) as { id: string };

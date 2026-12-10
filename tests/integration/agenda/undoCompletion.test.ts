@@ -30,7 +30,7 @@ async function login(timezone: string) {
   const today = todayKey(clockFor({ timezone }));
   // Saldo inicial configurado antes de tudo: o Caixa = 1000 + receitas.
   const business = await prisma.business.create({
-    data: { userId: user.id, name: `Empresa A4 ${timezone}`, currency: "BRL", timezone, openingBalance: OPENING, openingBalanceOn: dateKeyToDbDate(addDays(today, -30)) },
+    data: { userId: user.id, onboardingCompleted: true, name: `Empresa A4 ${timezone}`, currency: "BRL", timezone, openingBalance: OPENING, openingBalanceOn: dateKeyToDbDate(addDays(today, -30)) },
   });
   session.user = { id: user.id, name: user.name, email: user.email };
   const client = await prisma.client.create({ data: { businessId: business.id, name: "Cliente A4" } });
@@ -55,7 +55,8 @@ async function createDay(ctx: Ctx, overrides: Record<string, unknown> = {}) {
       paymentMethod: "PIX",
       installments: [],
       ...overrides,
-    })
+    }),
+    {}
   );
   expect(res.status).toBe(201);
   return ((await res.json()) as { id: string }).id;

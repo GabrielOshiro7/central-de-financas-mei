@@ -18,7 +18,7 @@ async function newBusiness(label: string) {
     data: { name: `Teste PR ${label}`, email: `pr-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
   createdUserIds.push(user.id);
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa PR ${label}`, currency: "JPY", country: "JP", timezone: "Asia/Tokyo" } });
+  const business = await prisma.business.create({ data: { userId: user.id, onboardingCompleted: true, name: `Empresa PR ${label}`, currency: "JPY", country: "JP", timezone: "Asia/Tokyo" } });
   session.user = { id: user.id, name: user.name, email: user.email };
   return business.id;
 }
@@ -26,7 +26,7 @@ async function newBusiness(label: string) {
 const json = (body: unknown, method = "POST") => new Request("http://test/api", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const base = (name: string) => ({ name, clientType: "PESSOA_FISICA" });
 const create = async (body: unknown) => {
-  const res = await createClientRoute(json(body));
+  const res = await createClientRoute(json(body), {});
   return { status: res.status, body: await res.json() };
 };
 const update = async (id: string, body: unknown) => {
@@ -84,7 +84,7 @@ describe("PATCH /api/clientes/[id]: so o que mudou e validado", () => {
 describe("POST /api/agenda: clientWhatsapp", () => {
   const appointment = (clientId: string, clientWhatsapp: string) => ({ clientId, scheduledOn: "2026-12-20", services: [], clientWhatsapp });
   const post = async (body: unknown) => {
-    const res = await createAppointmentRoute(json(body));
+    const res = await createAppointmentRoute(json(body), {});
     return { status: res.status, body: await res.json() };
   };
 
