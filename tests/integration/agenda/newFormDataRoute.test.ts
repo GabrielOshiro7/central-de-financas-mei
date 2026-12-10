@@ -16,7 +16,7 @@ async function newBusiness(label: string, currency: "BRL" | "JPY") {
     data: { name: `Teste NFD ${label}`, email: `nfd-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
   createdUserIds.push(user.id);
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa NFD ${label}`, currency, timezone: "Asia/Tokyo" } });
+  const business = await prisma.business.create({ data: { userId: user.id, onboardingCompleted: true, name: `Empresa NFD ${label}`, currency, timezone: "Asia/Tokyo" } });
   const client = await prisma.client.create({ data: { businessId: business.id, name: `Cliente ${label}`, whatsapp: `090-${label}` } });
   const service = await prisma.product.create({ data: { businessId: business.id, name: `Servico ${label}`, type: "SERVICO", defaultPrice: new Decimal(80) } });
   await prisma.product.create({ data: { businessId: business.id, name: `Produto ${label}`, type: "PRODUTO", defaultPrice: new Decimal(10) } });
@@ -24,7 +24,7 @@ async function newBusiness(label: string, currency: "BRL" | "JPY") {
 }
 
 const get = async (query = "") => {
-  const res = await GET(new Request(`http://test/api/agenda/new-form-data${query}`));
+  const res = await GET(new Request(`http://test/api/agenda/new-form-data${query}`), {});
   return { status: res.status, body: await res.json() };
 };
 

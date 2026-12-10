@@ -47,7 +47,7 @@ beforeAll(async () => {
   });
   userId = user.id;
   session.user = { id: user.id, name: user.name, email: user.email };
-  businessId = (await prisma.business.create({ data: { userId, name: "Empresa Atomico", currency: "BRL", timezone: "Asia/Tokyo" } })).id;
+  businessId = (await prisma.business.create({ data: { userId, onboardingCompleted: true, name: "Empresa Atomico", currency: "BRL", timezone: "Asia/Tokyo" } })).id;
   clientId = (await prisma.client.create({ data: { businessId, name: "Cliente Atomico", whatsapp: "090-1111-2222", phone: "03-0000-0000", email: "a@b.example.com" } })).id;
   serviceId = (await prisma.product.create({ data: { businessId, name: "Corte Atomico", type: "SERVICO", defaultPrice: new Decimal(80) } })).id;
 });
@@ -62,7 +62,7 @@ afterAll(async () => {
 
 describe("clientWhatsapp: falha DENTRO da transacao desfaz o WhatsApp", () => {
   it("controle: o mesmo payload com valor valido grava o agendamento E o WhatsApp (o WhatsApp realmente muda nesta rota)", async () => {
-    const res = await postAgenda(json(payload(80, "090-9999-0000")));
+    const res = await postAgenda(json(payload(80, "090-9999-0000")), {});
     expect(res.status).toBe(201);
     expect((await prisma.client.findUniqueOrThrow({ where: { id: clientId } })).whatsapp).toBe("090-9999-0000");
     expect((await counts()).appointments).toBe(1);
@@ -78,7 +78,15 @@ describe("clientWhatsapp: falha DENTRO da transacao desfaz o WhatsApp", () => {
 
     // 1.000.000.000.000 = 13 digitos inteiros: passa no Zod (numero finito, nao negativo) e na validateDayInput, e o
     // INSERT do servico do agendamento falha no Postgres (numeric field overflow), dentro da transacao.
-    await expect(postAgenda(json(payload(1_000_000_000_000, "090-7777-8888")))).rejects.toThrow();
+    // O erro do banco nao chega ao cliente: o wrapper apiRoute devolve 500 generico (e loga no servidor).
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await postAgenda(json(payload(1_000_000_000_000, "090-7777-8888")), {});
+      expect(res.status).toBe(500);
+      expect(logError).toHaveBeenCalled();
+    } finally {
+      logError.mockRestore();
+    }
 
     // O cadastro do cliente e IDENTICO (whatsapp inclusive; updatedAt tambem, ou seja, nem houve escrita confirmada).
     expect(await prisma.client.findUniqueOrThrow({ where: { id: clientId } })).toEqual(clientBefore);

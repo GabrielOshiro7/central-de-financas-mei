@@ -49,7 +49,8 @@ async function postSaleByRoute(clientId: string, installments: unknown[]) {
     jsonRequest("http://test/api/vendas", {
       clientRequestId: randomUUID(), status: "CONFIRMED", clientId, categoryId: revenueCategoryId, saleDate: "2026-10-20",
       items: [{ description: "Item", quantity: 1, unitPrice: 300 }], paymentMethod: "PIX", installments,
-    })
+    }),
+    {}
   );
   expect(res.status).toBe(201);
   const { id } = (await res.json()) as { id: string };

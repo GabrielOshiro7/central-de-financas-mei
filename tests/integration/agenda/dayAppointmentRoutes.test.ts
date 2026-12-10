@@ -23,7 +23,7 @@ async function login(timezone: string) {
     data: { name: "Teste A3", email: `a3-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
   createdUserIds.push(user.id);
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa A3 ${timezone}`, currency: "BRL", timezone } });
+  const business = await prisma.business.create({ data: { userId: user.id, onboardingCompleted: true, name: `Empresa A3 ${timezone}`, currency: "BRL", timezone } });
   session.user = { id: user.id, name: user.name, email: user.email };
   const client = await prisma.client.create({ data: { businessId: business.id, name: "Cliente A3" } });
   // Servicos SEM duracao (criacao rapida do fluxo por dia).
@@ -58,7 +58,7 @@ function payload(ctx: Ctx, overrides: Record<string, unknown> = {}) {
 }
 
 async function create(ctx: Ctx, overrides: Record<string, unknown> = {}) {
-  const res = await postAgenda(json("POST", "http://test/api/agenda", payload(ctx, overrides)));
+  const res = await postAgenda(json("POST", "http://test/api/agenda", payload(ctx, overrides)), {});
   const body = (await res.json()) as { id?: string; error?: string };
   return { status: res.status, ...body };
 }

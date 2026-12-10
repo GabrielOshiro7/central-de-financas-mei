@@ -13,13 +13,13 @@ async function login(label: string) {
     data: { name: `Teste Rota ${label}`, email: `picker-route-${label}-${Date.now()}@example.com`, passwordHash: "x" },
   });
   createdUserIds.push(user.id);
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa ${label}`, currency: "BRL" } });
+  const business = await prisma.business.create({ data: { userId: user.id, onboardingCompleted: true, name: `Empresa ${label}`, currency: "BRL" } });
   session.user = { id: user.id, name: user.name, email: user.email };
   return business.id;
 }
 
 const get = async (query = "") => {
-  const res = await GET(new Request(`http://test/api/clientes/search${query}`));
+  const res = await GET(new Request(`http://test/api/clientes/search${query}`), {});
   return { status: res.status, body: (await res.json()) as { mode?: string; clients?: { name: string }[]; error?: string } };
 };
 
