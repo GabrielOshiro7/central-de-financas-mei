@@ -124,8 +124,8 @@ Prisma Studio: `npm run prisma:studio`.
   the wrapper require the step-up, so prefer it over calling `requireElevatedSession` by hand. `legal: false`
   is only for `legal/accept`. Limit categories and numbers are in `src/lib/api/rateLimits.ts` (`read`,
   `write`, `import`, `insightsRegenerate`); a new category goes there with a comment on why. A route that
-  doesn't use `apiRoute` fails `tests/unit/apiRouteSweep.test.ts`; routes not yet migrated are listed in
-  `tests/unit/apiRoutePending.ts` (the list only shrinks).
+  doesn't use `apiRoute` fails `tests/unit/apiRouteSweep.test.ts` (no exceptions outside `auth/`).
+  `onboarding/answer` uses `business: "none"` on purpose: the company is created by its own step 1.
 - **Reset tokens are single-use and atomic**: `reset-password` claims the token with a conditional
   `updateMany` and changes the password, deletes the other tokens and all sessions in one
   transaction; `forgot-password` deletes the user's previous tokens and does its work after the
