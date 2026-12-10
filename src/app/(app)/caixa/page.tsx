@@ -4,19 +4,17 @@ import { materializeRecurringBills } from "@/lib/finance/bills/materialize";
 import { autoCompleteDueAppointments } from "@/lib/agenda/autoComplete";
 import { getCurrentCashBalance, getMonthlyCashSeries } from "@/lib/finance/cash/queries";
 import { getForecastBalance } from "@/lib/finance/bills/queries";
-import { PERIOD_OPTIONS, resolvePeriodRange, parseCustomRangeParams, type PeriodKey } from "@/lib/finance/period";
+import { CASH_PERIOD_OPTIONS, DEFAULT_CASH_PERIOD, resolvePeriodRange, resolvePeriodParams } from "@/lib/finance/period";
 import { CashBalanceCard } from "@/components/caixa/CashBalanceCard";
 import { CashForecastNote } from "@/components/caixa/CashForecastNote";
 import { CashEmptyState } from "@/components/caixa/CashEmptyState";
 import { CashPeriodFilter } from "@/components/caixa/CashPeriodFilter";
-import { DEFAULT_CASH_PERIOD } from "@/components/caixa/constants";
 import { TrendMiniChart, type TrendPoint } from "@/components/dashboard/TrendMiniChart";
 import { clockFor } from "@/lib/time/zoned";
 
 // Titulo da aba/janela (WCAG 2.4.2): descreve a pagina; o sufixo vem do template do layout raiz.
 export const metadata = { title: "Caixa" };
 
-const VALID_PERIODS = new Set<string>(PERIOD_OPTIONS.map((o) => o.value));
 
 // Aba "Caixa" (Etapa 5.1): posicao de caixa acumulada, HISTORICA/REALIZADA -
 // nunca confundir com "Saldo previsto" (Etapa 5, futuro/projetado). Ver
@@ -34,13 +32,15 @@ export default async function CaixaPage(props: PageProps<"/caixa">) {
   await autoCompleteDueAppointments(business.id, clock);
 
   const searchParams = await props.searchParams;
-  const periodParam = typeof searchParams.period === "string" ? searchParams.period : undefined;
-  const period: PeriodKey = periodParam && VALID_PERIODS.has(periodParam) ? (periodParam as PeriodKey) : DEFAULT_CASH_PERIOD;
-
-  const startParam = typeof searchParams.start === "string" ? searchParams.start : null;
-  const endParam = typeof searchParams.end === "string" ? searchParams.end : null;
-  const customRange = period === "CUSTOM" ? parseCustomRangeParams(startParam, endParam) : undefined;
-  const effectivePeriod: PeriodKey = period === "CUSTOM" && !customRange ? DEFAULT_CASH_PERIOD : period;
+  const { effectivePeriod, customRange } = resolvePeriodParams(
+    {
+      period: typeof searchParams.period === "string" ? searchParams.period : null,
+      start: typeof searchParams.start === "string" ? searchParams.start : null,
+      end: typeof searchParams.end === "string" ? searchParams.end : null,
+    },
+    CASH_PERIOD_OPTIONS,
+    DEFAULT_CASH_PERIOD
+  );
 
   const [current, monthlySeries, forecast] = await Promise.all([
     getCurrentCashBalance(business.id, business),

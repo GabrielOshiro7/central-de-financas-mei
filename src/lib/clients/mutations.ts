@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/db";
+import { checkChangedPhone } from "@/lib/phone/phoneServer";
+import type { PhoneFieldName } from "@/lib/phone/rules";
 import type { ClientType, Prisma, PrismaClient } from "@prisma/client";
 
-export type MutationResult<T> = { ok: true; value: T } | { ok: false; error: string };
+export type MutationResult<T> = { ok: true; value: T } | { ok: false; error: string; field?: PhoneFieldName };
 
 // Aceita o client global (prisma) OU um tx de transacao interativa - usado
 // por completeAppointment (Etapa 8) pra rodar essa checagem DENTRO da mesma
@@ -24,7 +26,20 @@ export type ClientInput = {
   notes?: string | null;
 };
 
+// Telefone/WhatsApp com "+" precisam ser numeros validos - mas SO quando o valor enviado e diferente do salvo (um numero
+// antigo ja gravado nao impede editar o resto do cadastro).
+function invalidContact(input: ClientInput, stored: { phone: string | null; whatsapp: string | null } | null) {
+  for (const field of ["phone", "whatsapp"] as const) {
+    const check = checkChangedPhone(input[field], stored?.[field]);
+    if (!check.ok) return { ok: false as const, error: check.message, field };
+  }
+  return null;
+}
+
 export async function createClient(businessId: string, input: ClientInput): Promise<MutationResult<{ id: string }>> {
+  const invalid = invalidContact(input, null);
+  if (invalid) return invalid;
+
   const client = await prisma.client.create({
     data: {
       businessId,
@@ -56,6 +71,8 @@ export async function updateClient(
 ): Promise<MutationResult<{ id: string }>> {
   const existing = await prisma.client.findFirst({ where: { id, businessId } });
   if (!existing) return { ok: false, error: "Cliente não encontrado." };
+  const invalid = invalidContact(input, existing);
+  if (invalid) return invalid;
 
   await prisma.client.update({
     where: { id },

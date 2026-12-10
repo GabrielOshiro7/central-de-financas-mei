@@ -6,7 +6,9 @@ import type { ClientType } from "@prisma/client";
 import { FormField } from "@/components/FormField";
 import { SensitiveDataNotice } from "@/components/SensitiveDataNotice";
 import { SubmitButton } from "@/components/SubmitButton";
-import { CLIENT_CONTACT_MAX_LENGTH, CLIENT_CONTACT_TOO_LONG, CLIENT_COUNTRY_CODE_HINT, CLIENT_TYPE_OPTIONS } from "@/lib/clients/options";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { CLIENT_CONTACT_MAX_LENGTH, CLIENT_CONTACT_TOO_LONG, CLIENT_TYPE_OPTIONS } from "@/lib/clients/options";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 import { useEnterToNextField } from "@/components/forms/useEnterToNextField";
 import { useDialogFocus } from "@/components/useDialogFocus";
 
@@ -48,6 +50,7 @@ export function ClientFormModal({
   initialName,
   autoFocusName = false,
   refreshOnSave = true,
+  phoneCountries,
 }: {
   open: boolean;
   onClose: () => void;
@@ -56,6 +59,8 @@ export function ClientFormModal({
   initialName?: string;
   autoFocusName?: boolean;
   refreshOnSave?: boolean;
+  // Paises do Telefone/WhatsApp (usados por ultimo + pais da empresa), calculados no servidor.
+  phoneCountries: PhoneCountriesInfo;
 }) {
   const enterNav = useEnterToNextField<HTMLFormElement>();
   const router = useRouter();
@@ -75,6 +80,12 @@ export function ClientFormModal({
   const [country, setCountry] = useState(initial?.country ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
+  // Erro de numero invalido, mostrado junto do campo (Telefone/WhatsApp): do envio ou do servidor.
+  const [phoneError, setPhoneError] = useState<string | undefined>();
+  const [whatsappError, setWhatsappError] = useState<string | undefined>();
+  // Problema que o proprio campo viu no que foi digitado (so existe depois de o usuario mexer).
+  const [phoneProblem, setPhoneProblem] = useState<string | null>(null);
+  const [whatsappProblem, setWhatsappProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   // Foco do dialogo (WCAG 2.1.2 / 2.4.3): entra ao abrir, Tab preso, Esc fecha, volta ao botao de origem.
@@ -96,6 +107,15 @@ export function ClientFormModal({
     setCountry("");
     setNotes("");
     setError(null);
+    setPhoneError(undefined);
+    setWhatsappError(undefined);
+    setPhoneProblem(null);
+    setWhatsappProblem(null);
+  }
+
+  // `document` aqui e o campo "Documento" do cadastro: o do navegador vem por globalThis.
+  function focusField(id: "phone" | "whatsapp") {
+    globalThis.document.getElementById(id)?.focus();
   }
 
   function handleClose() {
@@ -107,6 +127,8 @@ export function ClientFormModal({
     event.preventDefault();
     if (pending) return; // guarda contra envio duplo (Enter repetido / duplo clique)
     setError(null);
+    setPhoneError(undefined);
+    setWhatsappError(undefined);
 
     if (!name.trim()) {
       setError("Digite o nome do cliente.");
@@ -115,6 +137,13 @@ export function ClientFormModal({
     // O maxLength dos campos barra a digitacao; isto cobre colar/preencher por script (o backend recusa igual).
     if (phone.trim().length > CLIENT_CONTACT_MAX_LENGTH || whatsapp.trim().length > CLIENT_CONTACT_MAX_LENGTH) {
       setError(CLIENT_CONTACT_TOO_LONG);
+      return;
+    }
+    // Numero digitado que o campo ja sabe ser invalido: nem envia. O servidor confere de novo (regra rigorosa).
+    if (phoneProblem || whatsappProblem) {
+      setPhoneError(phoneProblem ?? undefined);
+      setWhatsappError(whatsappProblem ?? undefined);
+      focusField(phoneProblem ? "phone" : "whatsapp");
       return;
     }
 
@@ -143,7 +172,17 @@ export function ClientFormModal({
       });
       const result = await res.json();
       if (!res.ok) {
-        setError(result.error ?? "Não foi possível salvar o cliente.");
+        const message: string = result.error ?? "Não foi possível salvar o cliente.";
+        // Numero recusado pelo servidor: a mensagem fica junto do campo; o que foi digitado continua la.
+        if (result.field === "phone") {
+          setPhoneError(message);
+          focusField("phone");
+        } else if (result.field === "whatsapp") {
+          setWhatsappError(message);
+          focusField("whatsapp");
+        } else {
+          setError(message);
+        }
         return;
       }
       const saved: SavedClient = { id: isEditing ? initial!.id : result.id, name: name.trim(), tradeName: tradeName.trim(), whatsapp: whatsapp.trim() };
@@ -222,9 +261,35 @@ export function ClientFormModal({
             onChange={(e) => setDocument(e.target.value)}
           />
 
-          <FormField id="phone" label="Telefone (opcional)" hint="Só para você contatar o cliente; o sistema não envia mensagens." maxLength={CLIENT_CONTACT_MAX_LENGTH} value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <PhoneInput
+            id="phone"
+            label="Telefone (opcional)"
+            countryLabel="País do telefone"
+            hint="Só para você contatar o cliente; o sistema não envia mensagens."
+            value={phone}
+            onChange={(next, problem) => {
+              setPhone(next);
+              setPhoneProblem(problem);
+              setPhoneError(undefined);
+            }}
+            error={phoneError}
+            phoneCountries={phoneCountries}
+          />
 
-          <FormField id="whatsapp" label="WhatsApp (opcional)" hint={`Só para você contatar o cliente. ${CLIENT_COUNTRY_CODE_HINT}`} maxLength={CLIENT_CONTACT_MAX_LENGTH} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+          <PhoneInput
+            id="whatsapp"
+            label="WhatsApp (opcional)"
+            countryLabel="País do WhatsApp"
+            hint="Só para você contatar o cliente."
+            value={whatsapp}
+            onChange={(next, problem) => {
+              setWhatsapp(next);
+              setWhatsappProblem(problem);
+              setWhatsappError(undefined);
+            }}
+            error={whatsappError}
+            phoneCountries={phoneCountries}
+          />
 
           <FormField id="email" label="E-mail (opcional)" hint="Só para você contatar o cliente; o sistema não envia e-mails a ele." type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
 

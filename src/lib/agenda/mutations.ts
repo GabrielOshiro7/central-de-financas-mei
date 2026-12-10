@@ -10,6 +10,8 @@ import { isNoValueDayInput, type DayAppointmentInput } from "@/lib/agenda/schema
 import { dateKeyToDbDate, dbDateToKey, todayKey, type TimeZone } from "@/lib/time/zoned";
 import { getBusinessTimeZone } from "@/lib/time/businessClock";
 import { dayFromInput } from "@/lib/finance/entryDay";
+import { checkSavedPhone } from "@/lib/phone/phoneServer";
+import type { PhoneFieldName } from "@/lib/phone/rules";
 import {
   autoCompleteEligibleAfter,
   canTransition,
@@ -25,7 +27,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 const { Decimal } = Prisma;
 
-export type MutationResult<T> = { ok: true; value: T } | { ok: false; error: string; conflicts?: ExistingAppointment[] };
+export type MutationResult<T> = { ok: true; value: T } | { ok: false; error: string; conflicts?: ExistingAppointment[]; field?: PhoneFieldName };
 
 // Statuses que efetivamente ocupam um horario (usados tanto pra checar
 // sobreposicao quanto pra decidir quais linhas contam como "ativas" ao
@@ -248,11 +250,13 @@ export async function createDayAppointment(businessId: string, input: DayAppoint
     return { ok: true, value: created };
   } catch (error) {
     if (error instanceof ClientNotFoundError) return { ok: false, error: "Cliente não encontrado." };
+    if (error instanceof InvalidClientWhatsappError) return { ok: false, error: error.message, field: "clientWhatsapp" };
     throw error;
   }
 }
 
 class ClientNotFoundError extends Error {}
+class InvalidClientWhatsappError extends Error {}
 
 // Atualiza SOMENTE client.whatsapp (nunca updateClient: ele grava null nos campos opcionais ausentes). Confere que o
 // cliente e da empresa; "" remove o WhatsApp; valor igual ao atual nao escreve.
@@ -261,6 +265,9 @@ async function applyClientWhatsapp(tx: Prisma.TransactionClient, businessId: str
   if (!current) throw new ClientNotFoundError();
   const next = whatsapp.trim();
   if ((current.whatsapp ?? "") === next) return;
+  // So um valor DIFERENTE do salvo e validado; recusado, a transacao inteira e desfeita (nada de agendamento).
+  const check = checkSavedPhone(next);
+  if (!check.ok) throw new InvalidClientWhatsappError(check.message);
   await tx.client.update({ where: { id: clientId }, data: { whatsapp: next || null } });
 }
 

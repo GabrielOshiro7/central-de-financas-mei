@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { SaleStatus } from "@prisma/client";
 import { requireOnboardedUser } from "@/lib/auth/guards";
-import { resolvePeriodRange, PERIOD_OPTIONS, DEFAULT_PERIOD, type PeriodKey } from "@/lib/finance/period";
+import { resolvePeriodRange, resolvePeriodParams } from "@/lib/finance/period";
 import { listSales, getSalesSummary, hasAnySalesEver, countSalesByPaymentGroup, type SaleFilters as SaleQueryFilters } from "@/lib/sales/queries";
 import { LEGACY_PAYMENT_GROUP_PARAM, SALE_PAYMENT_GROUP_EMPTY, parseSalePaymentGroup } from "@/lib/sales/paymentGroups";
 import { deriveSalePaymentStatus } from "@/lib/sales/calculations";
@@ -25,7 +25,6 @@ function paramString(searchParams: SearchParams, key: string): string | undefine
   return typeof value === "string" ? value : undefined;
 }
 
-const VALID_PERIODS = new Set(PERIOD_OPTIONS.map((o) => o.value));
 const VALID_STATUS = new Set<string>(["DRAFT", "CONFIRMED", "CANCELLED", "COMPLETED"]);
 
 const newSaleButtonClass =
@@ -49,12 +48,17 @@ export default async function VendasPage(props: PageProps<"/vendas">) {
   }
 
   const now = new Date();
-  const periodParam = paramString(searchParams, "period");
-  const period = (periodParam && VALID_PERIODS.has(periodParam as PeriodKey) ? periodParam : DEFAULT_PERIOD) as PeriodKey;
+  // Mesma leitura e mesma validacao de Receitas/Despesas, inclusive o "Personalizado" (inicio <= fim).
+  const { effectivePeriod, customRange } = resolvePeriodParams({
+    period: paramString(searchParams, "period"),
+    start: paramString(searchParams, "start"),
+    end: paramString(searchParams, "end"),
+  });
   const clock = clockFor(business, now);
   // Agenda A5: conclui os atendimentos de dias ja encerrados antes de ler.
   await autoCompleteDueAppointments(business.id, clock);
-  const range = period === "CUSTOM" ? resolvePeriodRange(DEFAULT_PERIOD, clock) : resolvePeriodRange(period, clock);
+  // Datas no fuso da empresa; "Este mes"/"Este ano" cobrem o mes/ano INTEIRO (inclui vendas com data futura).
+  const range = resolvePeriodRange(effectivePeriod, clock, customRange);
 
   const search = paramString(searchParams, "q");
   const statusParam = paramString(searchParams, "status");

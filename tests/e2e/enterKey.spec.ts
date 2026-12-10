@@ -115,6 +115,8 @@ test.describe("Enter nos formulários", () => {
     await search.press("Enter");
     await expect(popup(page).getByText("Maria Enter E2E")).toBeVisible();
     await expect(page.getByRole("button", { name: "Trocar" })).toBeVisible();
+    await expect(page.getByLabel("País do WhatsApp")).toBeFocused();
+    await page.getByLabel("País do WhatsApp").press("Enter"); // o select navega como os outros selects: segue para o numero
     await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
     await expect(page.getByLabel("WhatsApp (opcional)")).toHaveValue("090-1111-2222");
     await expect(stepCounter(page)).toHaveText("1/3"); // escolher nao avanca
@@ -200,12 +202,13 @@ test.describe("Enter nos formulários", () => {
 
     await expect(page.getByText("Cliente Mini E2E")).toBeVisible();
     await expect(page.getByRole("button", { name: "Trocar" })).toBeVisible();
-    await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
+    await expect(page.getByLabel("País do WhatsApp")).toBeFocused();
     expect(await prisma.client.count({ where: { businessId, name: "Cliente Mini E2E" } })).toBe(1);
     expect(await prisma.appointment.count({ where: { businessId } })).toBe(0);
     await expect(popup(page)).toBeVisible();
 
     // Passo 2. Mini-formulario de servico: Enter no nome vai ao preco; Enter no preco cria o servico.
+    await page.getByLabel("País do WhatsApp").press("Enter"); // segue para o numero
     await page.getByLabel("WhatsApp (opcional)").press("Enter"); // ultimo campo do passo 1: avanca
     await page.getByRole("button", { name: "Criar novo serviço" }).click();
     await page.getByLabel("Nome do serviço").fill("Escova Mini E2E");

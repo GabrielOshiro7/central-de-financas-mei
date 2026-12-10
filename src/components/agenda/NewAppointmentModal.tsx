@@ -17,7 +17,8 @@ import { isDateKey } from "@/lib/time/zoned";
 import { rebaseMonthlyDates } from "@/lib/installments/monthly";
 import { PAYMENT_METHOD_OPTIONS } from "@/lib/sales/options";
 import { APPOINTMENT_TITLE_MAX_LENGTH } from "@/lib/agenda/options";
-import { CLIENT_CONTACT_MAX_LENGTH, CLIENT_COUNTRY_CODE_HINT } from "@/lib/clients/options";
+import { PhoneInput, loadPhoneInput } from "@/components/ui/PhoneInput";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 import type { PopupGuard, PopupPrefill } from "@/lib/agenda/popupUrl";
 import {
   STEP_LABELS,
@@ -53,6 +54,8 @@ type FormData = {
   currency: Currency;
   todayKey: string;
   initialClient: ClientOption | null;
+  // Paises do WhatsApp do cliente (usados por ultimo + pais da empresa): so codigos de pais, nunca numeros.
+  phoneCountries: PhoneCountriesInfo;
 };
 
 type Draft = AppointmentDraft & {
@@ -143,7 +146,9 @@ export function NewAppointmentModal({
     (async () => {
       try {
         const query = wanted.clientId ? `?clientId=${encodeURIComponent(wanted.clientId)}` : "";
-        const res = await fetch(`/api/agenda/new-form-data${query}`, { signal: controller.signal });
+        // O campo de telefone (carregado sob demanda) vem junto com os dados: quando o cliente for escolhido ele ja esta
+        // pronto para receber o foco. Se falhar, o proprio campo oferece "Tentar de novo".
+        const [res] = await Promise.all([fetch(`/api/agenda/new-form-data${query}`, { signal: controller.signal }), loadPhoneInput().catch(() => null)]);
         if (!res.ok) throw new Error(String(res.status));
         const result = (await res.json()) as FormData;
         if (controller.signal.aborted) return;
@@ -307,8 +312,15 @@ export function NewAppointmentModal({
       });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setServerError(result.error ?? "Não foi possível salvar o agendamento.");
+        const message: string = result.error ?? "Não foi possível salvar o agendamento.";
         setPending(false);
+        // WhatsApp recusado pelo servidor: volta ao passo 1 com a mensagem junto do campo; nada do que foi digitado se perde.
+        if (result.field === "clientWhatsapp") {
+          goTo(0, { kind: "id", id: "clientWhatsapp" });
+          setStepError({ step: "cliente", message, fieldId: "clientWhatsapp" });
+          return;
+        }
+        setServerError(message);
         return;
       }
       // Sucesso: quem abriu fecha o popup (o pending fica ligado ate ele sair da tela).
@@ -338,24 +350,28 @@ export function NewAppointmentModal({
               clientId={current.clientId}
               initialClient={current.client}
               onChange={(clientId) => patch({ clientId })}
-              onPick={(client) => patch({ client, whatsapp: client?.whatsapp ?? "", originalWhatsapp: client?.whatsapp ?? "" })}
+              onPick={(client) => patch({ client, whatsapp: client?.whatsapp ?? "", originalWhatsapp: client?.whatsapp ?? "", whatsappProblem: null })}
               onError={setServerError}
               onEnterEmpty={next}
               hint="Obrigatório se houver serviço com valor."
+              phoneCountries={fetched.phoneCountries}
             />
             {current.clientId && (
               <div>
-                <FormField
+                {/* key: ao trocar de cliente o campo recomeca com o WhatsApp do novo cliente. */}
+                <PhoneInput
+                  key={current.clientId}
                   id="clientWhatsapp"
                   label="WhatsApp (opcional)"
-                  hint={`Só para você contatar o cliente; o sistema não envia mensagens. ${CLIENT_COUNTRY_CODE_HINT}`}
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  maxLength={CLIENT_CONTACT_MAX_LENGTH}
+                  countryLabel="País do WhatsApp"
+                  hint="Só para você contatar o cliente; o sistema não envia mensagens."
                   value={current.whatsapp}
-                  onChange={(e) => patch({ whatsapp: e.target.value })}
+                  onChange={(whatsapp, whatsappProblem) => {
+                    patch({ whatsapp, whatsappProblem });
+                    if (stepError?.fieldId === "clientWhatsapp") setStepError(null);
+                  }}
                   error={stepError?.fieldId === "clientWhatsapp" ? stepError.message : undefined}
+                  phoneCountries={fetched.phoneCountries}
                 />
                 <p className="mt-1 text-xs text-gray-500 dark:text-neutral-400">Alterar aqui atualiza o cadastro do cliente.</p>
               </div>

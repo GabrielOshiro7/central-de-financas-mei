@@ -58,7 +58,8 @@ export async function POST(request: Request) {
 
   const result = await createDayAppointment(business.id, parsed.data);
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: 400 });
+    // `field` (WhatsApp do cliente recusado): o popup mostra a mensagem junto do campo, sem perder o que foi digitado.
+    return NextResponse.json({ error: result.error, field: result.field }, { status: 400 });
   }
 
   return NextResponse.json({ id: result.value.id }, { status: 201 });

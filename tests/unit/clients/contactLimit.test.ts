@@ -29,7 +29,7 @@ describe("clientSchema: limite de 40 caracteres em phone e whatsapp", () => {
     expect(issues({ ...base, phone: `  ${"9".repeat(40)}  ` })).toEqual([]);
   });
 
-  it("formatos livres continuam aceitos dentro do limite (nada de validar por pais)", () => {
+  it("formatos livres continuam aceitos dentro do limite (numero antigo, sem +; com + so se for valido: ver phoneValidation.test.ts)", () => {
     for (const phone of ["090-1234-5678", "+81 90 1234 5678", "+55 (11) 91234-5678", "ramal 12 / recepção"]) {
       expect(issues({ ...base, phone, whatsapp: phone })).toEqual([]);
     }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type
 import { createPortal } from "react-dom";
 import { ClientFormModal, type SavedClient } from "@/components/clientes/ClientFormModal";
 import { focusNextFieldAfter, isImeComposing } from "@/lib/forms/enterNavigation";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 
 // whatsapp: so o popup de novo agendamento usa (campo WhatsApp preenchido ao escolher o cliente); os outros usos podem omitir.
 export type ClientOption = { id: string; name: string; tradeName: string; whatsapp?: string };
@@ -48,6 +49,7 @@ export function ClientPicker({
   onEnterEmpty,
   invalid = false,
   describedBy,
+  phoneCountries,
 }: {
   clientId: string;
   // Cliente ja escolhido ao abrir a tela (edicao, "agendar o proximo").
@@ -68,6 +70,8 @@ export function ClientPicker({
   // Erro de validacao do campo (aria-invalid + aria-describedby apontando para a mensagem).
   invalid?: boolean;
   describedBy?: string;
+  // Paises do Telefone/WhatsApp do cadastro de cliente aberto por "+ Criar novo cliente".
+  phoneCountries: PhoneCountriesInfo;
 }) {
   const [selected, setSelected] = useState<ClientOption | null>(initialClient ?? null);
   const [text, setText] = useState("");
@@ -364,7 +368,7 @@ export function ClientPicker({
       {modalOpen &&
         createPortal(
           <div onSubmit={stopBubbling} onKeyDown={stopBubbling} onFocus={stopBubbling} onBlur={stopBubbling}>
-            <ClientFormModal open onClose={handleModalClose} onSaved={handleSaved} initialName={modalName} autoFocusName refreshOnSave={false} />
+            <ClientFormModal open onClose={handleModalClose} onSaved={handleSaved} initialName={modalName} autoFocusName refreshOnSave={false} phoneCountries={phoneCountries} />
           </div>,
           document.body
         )}

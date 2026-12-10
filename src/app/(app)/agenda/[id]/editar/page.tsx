@@ -8,6 +8,7 @@ import { agendaDateKey, formatAgendaTime } from "@/lib/agenda/time";
 import { defaultServiceRevenueCategoryId, requireTimed } from "@/lib/agenda/calculations";
 import { AppointmentForm } from "@/components/agenda/AppointmentForm";
 import { DayAppointmentForm } from "@/components/agenda/DayAppointmentForm";
+import { getPhoneCountries } from "@/lib/clients/phoneCountries";
 import { clockFor, dbDateToKey, todayKey } from "@/lib/time/zoned";
 
 // Titulo da aba/janela (WCAG 2.4.2): descreve a pagina; o sufixo vem do template do layout raiz.
@@ -31,6 +32,7 @@ export default async function EditarAgendamentoPage(props: PageProps<"/agenda/[i
   if (!appointment) notFound();
 
   const services = await listVisibleProducts(business.id, undefined, "SERVICO");
+  const phoneCountries = await getPhoneCountries(business.id, business.country);
   // So o cliente do agendamento (ativo ou nao): a busca de clientes e feita no
   // servidor pelo ClientPicker.
   // (DAY sem valor pode nao ter cliente.)
@@ -70,6 +72,7 @@ export default async function EditarAgendamentoPage(props: PageProps<"/agenda/[i
             notes: appointment.notes ?? "",
           }}
           initialClient={clientOption}
+          phoneCountries={phoneCountries}
           services={serviceOptions}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
           // Sem valor nao tem categoria gravada: ao adicionar valor, pre-seleciona a
@@ -90,6 +93,7 @@ export default async function EditarAgendamentoPage(props: PageProps<"/agenda/[i
       <AppointmentForm
         appointmentId={timed.id}
         initialClient={clientOption}
+        phoneCountries={phoneCountries}
         services={services.map((s) => ({
           id: s.id,
           name: s.name,

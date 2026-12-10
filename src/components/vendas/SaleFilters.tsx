@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { PERIOD_OPTIONS } from "@/lib/finance/period";
+import { PERIOD_OPTIONS, DEFAULT_PERIOD, parsePeriodParam, type PeriodKey } from "@/lib/finance/period";
 import { SALE_STATUS_OPTIONS } from "@/lib/sales/options";
 
 export function SaleFilters() {
@@ -10,9 +10,12 @@ export function SaleFilters() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const period = searchParams.get("period") ?? "THIS_MONTH";
+  const period = parsePeriodParam(searchParams.get("period"));
   const status = searchParams.get("status") ?? "";
   const [search, setSearch] = useState(searchParams.get("q") ?? "");
+  // Par De/Ate em estado local (mesmo motivo de TransactionFilters: preencher os dois rapido nao perde o primeiro).
+  const [start, setStart] = useState(searchParams.get("start") ?? "");
+  const [end, setEnd] = useState(searchParams.get("end") ?? "");
 
   function updateParam(updates: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -51,16 +54,60 @@ export function SaleFilters() {
         <select
           id="sale-period"
           value={period}
-          onChange={(e) => updateParam({ period: e.target.value || null })}
+          onChange={(e) => {
+            const value = e.target.value as PeriodKey;
+            updateParam({
+              period: value === DEFAULT_PERIOD ? null : value,
+              start: value === "CUSTOM" ? start : null,
+              end: value === "CUSTOM" ? end : null,
+            });
+          }}
           className="border border-gray-300 px-3 py-2 text-sm text-gray-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
         >
-          {PERIOD_OPTIONS.filter((o) => o.value !== "CUSTOM").map((opt) => (
+          {PERIOD_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
           ))}
         </select>
       </div>
+
+      {period === "CUSTOM" && (
+        <>
+          <div>
+            <label htmlFor="sale-start" className="mb-1 block text-xs font-medium text-gray-500 dark:text-neutral-400">
+              De
+            </label>
+            <input
+              id="sale-start"
+              type="date"
+              value={start}
+              onChange={(e) => {
+                const value = e.target.value;
+                setStart(value);
+                updateParam({ start: value || null, end: end || null });
+              }}
+              className="border border-gray-300 px-3 py-2 text-sm text-gray-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="sale-end" className="mb-1 block text-xs font-medium text-gray-500 dark:text-neutral-400">
+              Até
+            </label>
+            <input
+              id="sale-end"
+              type="date"
+              value={end}
+              onChange={(e) => {
+                const value = e.target.value;
+                setEnd(value);
+                updateParam({ start: start || null, end: value || null });
+              }}
+              className="border border-gray-300 px-3 py-2 text-sm text-gray-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            />
+          </div>
+        </>
+      )}
 
       <div>
         <label htmlFor="sale-status" className="mb-1 block text-xs font-medium text-gray-500 dark:text-neutral-400">

@@ -1,7 +1,7 @@
 {
   "source": "package-lock.json (dependências de produção, incluindo as transitivas)",
   "lockfileVersion": 3,
-  "fingerprint": "ad52b8c75658720bb11874b9874ad7069bce914af5a4e64934d010a567c28990",
+  "fingerprint": "9ba744eabbf5392f35b765e5c4b795719cacf8b7b05591679b175f0f2f77effd",
   "packages": [
     {
       "name": "@fast-csv/format",
@@ -559,6 +559,12 @@
     {
       "name": "lazystream",
       "version": "1.0.1",
+      "license": "MIT",
+      "category": "permissiva"
+    },
+    {
+      "name": "libphonenumber-js",
+      "version": "1.13.17",
       "license": "MIT",
       "category": "permissiva"
     },

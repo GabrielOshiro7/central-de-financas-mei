@@ -40,21 +40,40 @@ export type PeriodKey =
   | "LAST_YEAR"
   | "CUSTOM";
 
-export const PERIOD_OPTIONS: { value: PeriodKey; label: string }[] = [
-  { value: "TODAY", label: "Hoje" },
+// FONTE UNICA das opcoes de periodo: valores, rotulos, ordem e padrao. As telas (e os filtros delas) so importam daqui;
+// tests/unit/finance/periodGuard.test.ts falha se algum outro arquivo de src/ declarar uma lista de periodos.
+// (PeriodKey tem mais valores que as listas: resolvePeriodRange continua resolvendo todos - insights e testes usam.)
+export type PeriodOption = { value: PeriodKey; label: string };
+
+// Lista padrao: Dashboard, Receitas, Despesas e Vendas.
+export const PERIOD_OPTIONS: PeriodOption[] = [
   { value: "THIS_MONTH", label: "Este mês" },
-  { value: "LAST_MONTH", label: "Mês anterior" },
-  { value: "LAST_7_DAYS", label: "Últimos 7 dias" },
-  { value: "LAST_30_DAYS", label: "Últimos 30 dias" },
-  { value: "LAST_90_DAYS", label: "Últimos 90 dias" },
+  { value: "LAST_MONTH", label: "Mês passado" },
   { value: "LAST_3_MONTHS", label: "Últimos 3 meses" },
-  { value: "LAST_6_MONTHS", label: "Últimos 6 meses" },
   { value: "THIS_YEAR", label: "Este ano" },
-  { value: "LAST_YEAR", label: "Ano anterior" },
+  { value: "LAST_YEAR", label: "Ano passado" },
   { value: "CUSTOM", label: "Personalizado" },
 ];
 
 export const DEFAULT_PERIOD: PeriodKey = "THIS_MONTH";
+
+// Caixa ("Periodo do grafico"): o grafico e mes a mes, entao nao oferece periodos de um mes so (virariam um ponto) e o
+// padrao sao 6 meses.
+export const CASH_PERIOD_OPTIONS: PeriodOption[] = [
+  { value: "LAST_3_MONTHS", label: "Últimos 3 meses" },
+  { value: "LAST_6_MONTHS", label: "Últimos 6 meses" },
+  { value: "THIS_YEAR", label: "Este ano" },
+  { value: "LAST_YEAR", label: "Ano passado" },
+  { value: "CUSTOM", label: "Personalizado" },
+];
+
+export const DEFAULT_CASH_PERIOD: PeriodKey = "LAST_6_MONTHS";
+
+// ?period= -> uma opcao que a tela oferece; ausente, antigo (link salvo) ou desconhecido -> o padrao dela. Usada no
+// servidor (o que filtrar) e no cliente (o que o seletor mostra), para os dois concordarem.
+export function parsePeriodParam(raw: string | null | undefined, options: PeriodOption[] = PERIOD_OPTIONS, fallback: PeriodKey = DEFAULT_PERIOD): PeriodKey {
+  return options.find((option) => option.value === raw)?.value ?? fallback;
+}
 
 export type MonthRef = { year: number; month: number }; // month: 0-11
 
@@ -227,6 +246,19 @@ export function parseCustomRangeParams(start: string | null, end: string | null)
   return { start, end };
 }
 
+// Os parametros de periodo de uma pagina (?period=, ?start=, ?end=), lidos do mesmo jeito em todas: `period` e a opcao
+// escolhida; `effectivePeriod` e o que de fato filtra - "Personalizado" sem um intervalo valido (inicio <= fim) cai no
+// padrao da tela. A conversao em datas continua sendo a de cada pagina (resolvePeriodRange, com ou sem throughToday).
+export function resolvePeriodParams(
+  params: { period?: string | null; start?: string | null; end?: string | null },
+  options: PeriodOption[] = PERIOD_OPTIONS,
+  fallback: PeriodKey = DEFAULT_PERIOD
+): { period: PeriodKey; effectivePeriod: PeriodKey; customRange: CustomRange | undefined } {
+  const period = parsePeriodParam(params.period, options, fallback);
+  const customRange = period === "CUSTOM" ? parseCustomRangeParams(params.start ?? null, params.end ?? null) : undefined;
+  return { period, effectivePeriod: period === "CUSTOM" && !customRange ? fallback : period, customRange };
+}
+
 // Numero de dias de calendario entre duas DateKey (b - a).
 function daysBetweenKeys(a: DateKey, b: DateKey): number {
   return Math.round((dateKeyToDbDate(b).getTime() - dateKeyToDbDate(a).getTime()) / MS_PER_DAY);
@@ -253,20 +285,6 @@ export function getPreviousPeriodRange(range: PeriodRange): { start: Date; end: 
   const dayCount = daysBetweenKeys(startKey, toDateKey(range.end, timeZone));
   return { start: startOfDayInstant(addDays(startKey, -dayCount), timeZone), end: range.start };
 }
-
-// Opcoes de periodo da VISAO GERAL (Dashboard) - lista propria, mais curta que
-// PERIOD_OPTIONS (que as demais paginas continuam usando). Rotulos proprios
-// ("Mes passado"/"Ano passado"). Periodos antigos do Dashboard (TODAY,
-// LAST_7/30/90_DAYS, LAST_6_MONTHS) nao sao mais oferecidos: a pagina os trata
-// como o padrao (THIS_MONTH).
-export const DASHBOARD_PERIOD_OPTIONS: { value: PeriodKey; label: string }[] = [
-  { value: "THIS_MONTH", label: "Este mês" },
-  { value: "LAST_MONTH", label: "Mês passado" },
-  { value: "LAST_3_MONTHS", label: "Últimos 3 meses" },
-  { value: "THIS_YEAR", label: "Este ano" },
-  { value: "LAST_YEAR", label: "Ano passado" },
-  { value: "CUSTOM", label: "Personalizado" },
-];
 
 // Recorta o range do mes anterior ate o MESMO dia-do-mes do periodo atual em
 // andamento, para nunca comparar N dias do mes atual contra o mes anterior

@@ -2,22 +2,19 @@
 
 import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { PERIOD_OPTIONS, type PeriodKey } from "@/lib/finance/period";
-import { DEFAULT_CASH_PERIOD } from "@/components/caixa/constants";
+import { CASH_PERIOD_OPTIONS, DEFAULT_CASH_PERIOD, parsePeriodParam, type PeriodKey } from "@/lib/finance/period";
 
 // Filtro de periodo so da SERIE do grafico (Etapa 5.1) - o card de saldo
 // atual, no topo da pagina, NUNCA muda com este filtro (e sempre "ate hoje").
-// DEFAULT_CASH_PERIOD vem de constants.ts (nao "use client") - server
-// components (caixa/page.tsx) devem importar de la direto, nunca reexportado
-// por este arquivo (todo export de um modulo "use client" vira referencia de
-// cliente no Next, mesmo um valor simples).
+// A lista e o padrao do Caixa ficam em src/lib/finance/period.ts (sem "use
+// client"), de onde a pagina tambem os importa.
 
 export function CashPeriodFilter() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const period = (searchParams.get("period") as PeriodKey | null) ?? DEFAULT_CASH_PERIOD;
+  const period = parsePeriodParam(searchParams.get("period"), CASH_PERIOD_OPTIONS, DEFAULT_CASH_PERIOD);
   const [start, setStart] = useState(searchParams.get("start") ?? "");
   const [end, setEnd] = useState(searchParams.get("end") ?? "");
 
@@ -50,7 +47,7 @@ export function CashPeriodFilter() {
           }}
           className="border border-gray-300 px-3 py-2 text-sm text-gray-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
         >
-          {PERIOD_OPTIONS.map((opt) => (
+          {CASH_PERIOD_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

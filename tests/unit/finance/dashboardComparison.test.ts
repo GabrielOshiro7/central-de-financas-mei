@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DASHBOARD_PERIOD_OPTIONS, resolveDashboardComparisonRange, resolvePeriodRange, type PeriodKey } from "@/lib/finance/period";
+import { PERIOD_OPTIONS, resolveDashboardComparisonRange, resolvePeriodRange, type PeriodKey } from "@/lib/finance/period";
 import { clipToSameDayOfMonth } from "@/lib/insights/snapshot";
 
 // Intervalo de comparacao da Visao Geral: sempre o "periodo anterior equivalente",
@@ -15,9 +15,9 @@ function compare(period: PeriodKey, nowIso: string, timeZone = TOKYO, custom?: {
   return resolveDashboardComparisonRange(period, range, clock);
 }
 
-describe("DASHBOARD_PERIOD_OPTIONS", () => {
+describe("PERIOD_OPTIONS (lista padrao, usada pela Visao Geral)", () => {
   it("são exatamente as 6 opções, nesta ordem, com os rótulos da Visão Geral", () => {
-    expect(DASHBOARD_PERIOD_OPTIONS).toEqual([
+    expect(PERIOD_OPTIONS).toEqual([
       { value: "THIS_MONTH", label: "Este mês" },
       { value: "LAST_MONTH", label: "Mês passado" },
       { value: "LAST_3_MONTHS", label: "Últimos 3 meses" },

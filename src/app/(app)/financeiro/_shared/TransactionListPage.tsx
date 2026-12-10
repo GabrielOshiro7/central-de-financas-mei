@@ -5,13 +5,7 @@ import { autoCompleteDueAppointments } from "@/lib/agenda/autoComplete";
 import { listTransactions } from "@/lib/finance/queries";
 import { isBillLinkedEntry } from "@/lib/finance/mutations";
 import { listVisibleCategories } from "@/lib/finance/categories";
-import {
-  resolvePeriodRange,
-  parseCustomRangeParams,
-  PERIOD_OPTIONS,
-  DEFAULT_PERIOD,
-  type PeriodKey,
-} from "@/lib/finance/period";
+import { resolvePeriodRange, resolvePeriodParams } from "@/lib/finance/period";
 import { TransactionFilters } from "@/components/financeiro/TransactionFilters";
 import { TransactionTable, type TransactionRow } from "@/components/financeiro/TransactionTable";
 import { NewTransactionButton } from "@/components/financeiro/NewTransactionButton";
@@ -20,7 +14,6 @@ import { NEW_ENTRY_LABELS } from "@/lib/finance/options";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { clockFor, dbDateToKey, formatDateKey, todayKey } from "@/lib/time/zoned";
 
-const VALID_PERIODS = new Set<string>(PERIOD_OPTIONS.map((o) => o.value));
 const VALID_SOURCES = new Set<string>(["MANUAL", "IMPORT"]);
 
 type SearchParams = { [key: string]: string | string[] | undefined };
@@ -49,15 +42,11 @@ export async function TransactionListPage({
   // Agenda A5: a venda de um atendimento concluido gera a receita do dia.
   await autoCompleteDueAppointments(business.id, clockFor(business));
 
-  const periodParam = paramString(searchParams, "period");
-  const period: PeriodKey =
-    periodParam && VALID_PERIODS.has(periodParam) ? (periodParam as PeriodKey) : DEFAULT_PERIOD;
-
-  const customRange =
-    period === "CUSTOM"
-      ? parseCustomRangeParams(paramString(searchParams, "start") ?? null, paramString(searchParams, "end") ?? null)
-      : undefined;
-  const effectivePeriod: PeriodKey = period === "CUSTOM" && !customRange ? DEFAULT_PERIOD : period;
+  const { effectivePeriod, customRange } = resolvePeriodParams({
+    period: paramString(searchParams, "period"),
+    start: paramString(searchParams, "start"),
+    end: paramString(searchParams, "end"),
+  });
 
   const categoryId = paramString(searchParams, "categoryId");
   const sourceParam = paramString(searchParams, "source");

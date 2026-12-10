@@ -133,7 +133,7 @@ test.describe("Agenda - escolha de cliente", () => {
     await expect(page.getByText("Marta Reis")).toBeVisible();
     await expect(page.getByRole("button", { name: "Trocar" })).toBeVisible();
     await expect(page.getByRole("listbox")).toHaveCount(0);
-    await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
+    await expect(page.getByLabel("País do WhatsApp")).toBeFocused();
     await expect(popup(page)).toBeVisible();
     expect(await prisma.appointment.count({ where: { businessId, kind: "DAY" } })).toBe(0);
 
@@ -166,16 +166,17 @@ test.describe("Agenda - escolha de cliente", () => {
     await expect(page.locator("form form")).toHaveCount(0);
     await expect(dialog.getByLabel("Nome", { exact: true })).toHaveValue("Zélia Inexistente"); // pre-preenchido
 
+    await dialog.getByLabel("País do telefone").selectOption("BR");
     await dialog.getByLabel("Telefone (opcional)").fill("11 98888-7777");
     await dialog.getByRole("button", { name: "Salvar" }).click();
     await expect(dialog).toHaveCount(0);
 
     await expect(page.getByText("Zélia Inexistente")).toBeVisible();
     await expect(page.getByRole("button", { name: "Trocar" })).toBeVisible();
-    await expect(page.getByLabel("WhatsApp (opcional)")).toBeFocused();
+    await expect(page.getByLabel("País do WhatsApp")).toBeFocused();
     await expect(popup(page)).toBeVisible();
     const created = await prisma.client.findFirstOrThrow({ where: { businessId, name: "Zélia Inexistente" } });
-    expect(created.phone).toBe("11 98888-7777");
+    expect(created.phone).toBe("+55 11 98888 7777"); // salvo com o codigo do pais
     expect(await prisma.appointment.count({ where: { businessId, kind: "DAY" } })).toBe(0); // nada do agendamento foi enviado
 
     // O agendamento so sai pelo "Salvar" do ultimo passo, com o cliente recem-criado.

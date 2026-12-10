@@ -10,6 +10,7 @@ import { formatAgendaTime, parseAgendaDateTimeInput } from "@/lib/agenda/time";
 import { timeZoneCity } from "@/lib/time/countryZones";
 import { ClientPicker, type ClientOption } from "@/components/agenda/ClientPicker";
 import { useEnterToNextField } from "@/components/forms/useEnterToNextField";
+import type { PhoneCountriesInfo } from "@/lib/phone/rules";
 
 // Formulario do fluxo COM HORARIO (TIMED, legado): so edita/remarca os
 // agendamentos TIMED que ja existem - toda criacao nova e do fluxo por dia
@@ -30,6 +31,7 @@ type ConflictAppointment = { id: string; startAt: string; endAt: string };
 export function AppointmentForm({
   appointmentId,
   initialClient,
+  phoneCountries,
   services,
   currency,
   initialServiceIds,
@@ -41,6 +43,8 @@ export function AppointmentForm({
   // Cliente do agendamento (a lista de clientes nao vem mais da pagina - o
   // ClientPicker busca no servidor).
   initialClient: ClientOption;
+  // Paises do Telefone/WhatsApp do cadastro de cliente (aberto pelo seletor de cliente).
+  phoneCountries: PhoneCountriesInfo;
   services: ServiceOption[];
   // Moeda da empresa: define simbolo e casas decimais do preco do servico.
   currency: Currency | null;
@@ -190,7 +194,7 @@ export function AppointmentForm({
 
   return (
     <form {...enterNav} onSubmit={handleSubmit} className="flex flex-col gap-6" noValidate>
-      <ClientPicker clientId={clientId} initialClient={initialClient} onChange={setClientId} onError={setError} />
+      <ClientPicker clientId={clientId} initialClient={initialClient} onChange={setClientId} onError={setError} phoneCountries={phoneCountries} />
 
       <section className="border border-gray-200 p-6 dark:border-neutral-800">
         <h2 className="mb-4 text-sm font-semibold text-gray-900 dark:text-neutral-100">Serviços</h2>

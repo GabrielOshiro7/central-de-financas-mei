@@ -29,7 +29,8 @@ export async function PATCH(request: Request, context: RouteContext<"/api/client
 
   const result = await updateClient(business.id, id, parsed.data);
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.error.includes("não encontrado") ? 404 : 400 });
+    // `field` (telefone/whatsapp recusado): o formulario mostra a mensagem junto do campo.
+    return NextResponse.json({ error: result.error, field: result.field }, { status: result.error.includes("não encontrado") ? 404 : 400 });
   }
 
   return NextResponse.json({ id: result.value.id });

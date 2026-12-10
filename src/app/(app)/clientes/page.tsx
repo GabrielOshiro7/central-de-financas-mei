@@ -3,6 +3,7 @@ import { listClients, hasAnyClientsEver, getClientsSalesSummaryMap } from "@/lib
 import { ClientFilters } from "@/components/clientes/ClientFilters";
 import { ClientTable, type ClientRow } from "@/components/clientes/ClientTable";
 import { NewClientButton } from "@/components/clientes/NewClientButton";
+import { getPhoneCountries } from "@/lib/clients/phoneCountries";
 import { dbDateToKey, formatDateKey } from "@/lib/time/zoned";
 
 // Titulo da aba/janela (WCAG 2.4.2): descreve a pagina; o sufixo vem do template do layout raiz.
@@ -28,9 +29,11 @@ export default async function ClientesPage(props: PageProps<"/clientes">) {
     | "ALL";
   const search = paramString(searchParams, "q");
 
-  const [{ items }, hasAnyEver] = await Promise.all([
+  const [{ items }, hasAnyEver, phoneCountries] = await Promise.all([
     listClients(business.id, { status, search, pageSize: 100 }),
     hasAnyClientsEver(business.id),
+    // Paises do Telefone/WhatsApp do cadastro: so codigos de pais vao ao navegador.
+    getPhoneCountries(business.id, business.country),
   ]);
 
   const salesSummaryMap = await getClientsSalesSummaryMap(
@@ -64,18 +67,18 @@ export default async function ClientesPage(props: PageProps<"/clientes">) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-neutral-100">Clientes</h1>
-        {hasAnyEver && <NewClientButton />}
+        {hasAnyEver && <NewClientButton phoneCountries={phoneCountries} />}
       </div>
 
       {!hasAnyEver ? (
         <div className="flex flex-col items-center justify-center gap-3 border border-dashed border-gray-300 bg-white px-6 py-16 text-center text-sm text-gray-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
           <p>Nenhum cliente cadastrado.</p>
-          <NewClientButton />
+          <NewClientButton phoneCountries={phoneCountries} />
         </div>
       ) : (
         <>
           <ClientFilters />
-          <ClientTable rows={rows} />
+          <ClientTable rows={rows} phoneCountries={phoneCountries} />
         </>
       )}
     </div>
