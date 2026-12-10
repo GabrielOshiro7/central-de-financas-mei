@@ -68,3 +68,71 @@ describe("Política de Privacidade: remoção de sessões e links vencidos", () 
     expect(change?.summary.join(" ")).toMatch(/sessões e links de recuperação de senha vencidos/i);
   });
 });
+
+// O registro de auditoria (audit_logs) grava IP e user agent e é apagado depois da retenção. A Política
+// (0.6) tem de dizer isso; se o código ou o prazo mudarem, o texto e a versão mudam junto.
+describe("Política de Privacidade: registro de segurança (auditoria) com IP e user agent", () => {
+  const text = legalDocumentStrings(PRIVACY_POLICY).join("\n");
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  it("não volta a dizer que o IP não é gravado ou que só vive em memória", () => {
+    expect(text).not.toMatch(/não é gravado no banco/i);
+    expect(text).not.toMatch(/IP[^.]*usado apenas em memória/i);
+    expect(text).not.toMatch(/IP[^.]*não é (gravado|armazenado|guardado)/i);
+  });
+
+  it("o texto diz que o IP e o user agent entram no registro de segurança", () => {
+    expect(text).toContain("Registro de segurança (auditoria)");
+    expect(text).toMatch(/endereço IP da conexão e o user agent/);
+    expect(text).toMatch(/endereço IP da conexão é usado em memória[^\n]*também é gravado no banco de dados/);
+  });
+
+  it("o código ainda grava IP e user agent na auditoria (se parar, o texto muda)", () => {
+    const record = read("src/lib/audit/record.ts");
+    expect(record).toMatch(/ip:\s*event\.request\s*\?\s*getClientIp\(event\.request\)/);
+    expect(record).toMatch(/userAgent:\s*event\.request\?\.headers\.get\("user-agent"\)/);
+  });
+
+  it("o prazo de retenção do texto é o AUDIT_LOG_RETENTION_MS", () => {
+    const retentionMs = constant("src/lib/auth/cleanup.ts", "AUDIT_LOG_RETENTION_MS");
+    const years = retentionMs / (365 * DAY_MS);
+    // O texto fala em anos inteiros; se o prazo deixar de ser um número inteiro de anos, o texto precisa de outra redação.
+    expect(Number.isInteger(years)).toBe(true);
+    const label = years === 1 ? "1 ano" : `${years} anos`;
+    expect(text).toContain(`Registro de segurança (item 2.5): guardado por ${label}`);
+    expect(text).toContain(`até completar ${label} do evento`);
+    // Nenhum outro prazo em anos pode aparecer ligado ao registro de segurança.
+    const retentionItem = text.split("\n").find((line) => line.startsWith("Registro de segurança (item 2.5)")) ?? "";
+    const yearsMentioned = [...retentionItem.matchAll(/(\d+) anos?/g)].map((m) => Number(m[1]));
+    expect(yearsMentioned.length).toBeGreaterThan(0);
+    expect(new Set(yearsMentioned)).toEqual(new Set([years]));
+  });
+
+  it("a limpeza da auditoria usa o lote e os gatilhos que o texto cita", () => {
+    const batch = constant("src/lib/auth/cleanup.ts", "CLEANUP_BATCH_SIZE");
+    expect(text).toMatch(new RegExp(`Registro de segurança \\(item 2\\.5\\)[^\\n]*lotes de até ${batch} registros`));
+    // cleanupOldAuditLogs roda dentro de cleanupExpiredAuthDataSafely (login e pedido de recuperação).
+    const cleanup = read("src/lib/auth/cleanup.ts");
+    expect(cleanup).toMatch(/cleanupExpiredAuthDataSafely[\s\S]*await cleanupOldAuditLogs\(\)/);
+    // Excluída a conta, o registro perde o vínculo e continua até vencer a retenção.
+    expect(read("prisma/schema.prisma")).toMatch(/model AuditLog[\s\S]*?user\s+User\?\s+@relation\([^)]*onDelete: SetNull\)/);
+    expect(text).toContain("perdem o vínculo com você, mas continuam guardados");
+  });
+
+  it("e-mail só como hash e sem segredos, como o código faz", () => {
+    const record = read("src/lib/audit/record.ts");
+    expect(record).toContain('createHash("sha256")');
+    expect(text).toContain("só como hash (SHA-256)");
+    expect(text).toMatch(/Senhas, links de recuperação[^.]*nunca são gravados/);
+  });
+
+  it("a finalidade de segurança consta e a base legal está marcada para o advogado", () => {
+    expect(text).toMatch(/Segurança da conta: manter o registro de segurança[^\n]*\[VERIFICAR COM ADVOGADO: base legal/);
+  });
+
+  it("a versão 0.6 da Política tem resumo que cita IP e user agent", () => {
+    const change = PRIVACY_CHANGES.find((c) => c.version === "0.6");
+    expect(change?.summary.join(" ")).toMatch(/IP/);
+    expect(change?.summary.join(" ")).toMatch(/user agent/);
+  });
+});

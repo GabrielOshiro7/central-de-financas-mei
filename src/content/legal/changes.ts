@@ -37,6 +37,13 @@ export const PRIVACY_CHANGES: VersionChange[] = [
     version: "0.5",
     summary: ["O sistema deixou de ter o tipo de lançamento \"Custo\": os dados tratados passam a ser descritos como lançamentos de receitas e despesas."],
   },
+  {
+    version: "0.6",
+    summary: [
+      "Passa a dizer que o endereço IP e o user agent (identificação do navegador) são gravados num registro de segurança da conta, para detectar acesso indevido e abuso, e que esse registro é guardado por 1 ano.",
+      "Corrige o texto anterior, que dizia que o IP não era gravado no banco de dados.",
+    ],
+  },
 ];
 
 // Entradas ainda NAO aceitas: as versoes maiores que a aceita (todas, se nunca aceitou).

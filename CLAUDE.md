@@ -145,10 +145,8 @@ Prisma Studio: `npm run prisma:studio`.
   (`src/content/legal/privacy.ts` states "24 horas", "lotes de até 500", "depois de cada login e de
   cada pedido de recuperação") and `tests/unit/legalPrivacyRetention.test.ts` checks the text against
   the constants. Changing any of it means changing the legal text and its version (Gabriel).
-  **Conflito em aberto:** `audit_logs` grava `ip` e `user_agent` (`src/lib/audit/record.ts`), mas a
-  Política de Privacidade (`privacy.ts`, seção do endereço IP) diz que o IP "não é gravado no banco de
-  dados". Uma das duas coisas tem de mudar antes do lançamento: parar de gravar IP/user agent na
-  auditoria, ou corrigir o texto legal e a versão da política (decisão do Kauã com o Gabriel).
+  A Política (0.6) descreve o registro de auditoria com IP e user agent e retenção de 1 ano; mudar o
+  que `recordAudit` grava ou a retenção exige mudar o texto e a versão (o teste cobra).
 - All user-facing error copy in login/forgot-password is intentionally generic to avoid account
   enumeration; registration is the one place that says "e-mail already registered" (accepted
   UX/security tradeoff, see the stage-1 prompt).
