@@ -59,7 +59,8 @@ describe.each(TIME_ZONES)("dia digitado é a fonte do dia - empresa em %s", (tz)
     const res = await postTransaction(
       jsonRequest("http://test/api/financeiro/transactions", "POST", {
         type: "REVENUE", occurredAt: "2026-10-20", description: "Venda dia 20", categoryId: revenueCategoryId, amount: 100,
-      })
+      }),
+      undefined
     );
     expect(res.status).toBe(201);
 

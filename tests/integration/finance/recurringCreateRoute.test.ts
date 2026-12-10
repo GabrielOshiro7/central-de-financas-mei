@@ -21,7 +21,7 @@ beforeAll(async () => {
   const user = await prisma.user.create({ data: { name: "Teste RecRoute", email: `recroute-${Date.now()}@example.com`, passwordHash: "x" } });
   userId = user.id;
   session.user = { id: user.id, name: user.name, email: user.email };
-  businessId = (await prisma.business.create({ data: { userId, name: "Empresa RecRoute", currency: "BRL", timezone: TZ } })).id;
+  businessId = (await prisma.business.create({ data: { userId, name: "Empresa RecRoute", currency: "BRL", timezone: TZ, onboardingCompleted: true } })).id;
   categoryId = (await prisma.category.findFirstOrThrow({ where: { businessId: null, type: "REVENUE" } })).id;
 });
 
@@ -38,7 +38,8 @@ async function create(startDate: string, description: string, extra: Record<stri
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "REVENUE", categoryId, description, amount: "100", frequency: "MONTHLY", dayOfMonth: dayOf(startDate), startDate, ...extra }),
-    })
+    }),
+    undefined
   );
   return { status: res.status, ...((await res.json()) as { id?: string; firstOn?: string | null; created?: number; createdFirstOn?: string | null; createdLastOn?: string | null; error?: string }) };
 }

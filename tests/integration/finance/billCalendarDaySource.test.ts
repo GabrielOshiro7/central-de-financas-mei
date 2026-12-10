@@ -27,7 +27,7 @@ async function login(timezone: string) {
   const user = await prisma.user.create({
     data: { name: "Teste F6b-2", email: `f6b2-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6b-2 ${timezone}`, currency: "BRL", timezone } });
+  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6b-2 ${timezone}`, currency: "BRL", timezone, onboardingCompleted: true } });
   created.push({ userId: user.id, businessId: business.id });
   session.user = { id: user.id, name: user.name, email: user.email };
   return { userId: user.id, businessId: business.id };
@@ -41,7 +41,8 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 async function createBillByRoute(body: Record<string, unknown>) {
   const res = await postBill(
-    jsonRequest("http://test/api/financeiro/bills", { direction: "PAYABLE", categoryId: expenseCategoryId, description: "Conta", amount: 30, ...body })
+    jsonRequest("http://test/api/financeiro/bills", { direction: "PAYABLE", categoryId: expenseCategoryId, description: "Conta", amount: 30, ...body }),
+    undefined
   );
   expect(res.status).toBe(201);
   const { id } = (await res.json()) as { id: string };
@@ -138,7 +139,8 @@ describe.each(TIME_ZONES)("dia digitado é a fonte do dia das contas - empresa e
       jsonRequest("http://test/api/financeiro/bills/recurring", {
         direction: "PAYABLE", categoryId: expenseCategoryId, description: "Aluguel", amount: 1000,
         frequency: "MONTHLY", dayOfMonth: 20, startDate: "2026-10-20", endDate: "2026-12-20",
-      })
+      }),
+      undefined
     );
     expect(res.status).toBe(201);
     const mold = await prisma.recurringBill.findFirstOrThrow({ where: { businessId } });
