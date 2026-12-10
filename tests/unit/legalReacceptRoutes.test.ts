@@ -58,14 +58,27 @@ describe("rotas de API e o bloqueio de reaceite", () => {
     expect(exempt.length).toBeGreaterThan(5);
   });
 
-  it("toda rota fora da lista chama legalReacceptBlock", () => {
-    const missing = guarded.filter((f) => !f.source.includes("legalReacceptBlock(")).map((f) => f.path);
+  // Uma rota que usa apiRoute (src/lib/api/route.ts) sem `legal: false` ganha o bloqueio do wrapper,
+  // que chama legalReacceptBlock logo depois da checagem de login (e antes de qualquer acesso a dados).
+  const usesApiRoute = (source: string) => source.includes("apiRoute(");
+  const disablesLegal = (source: string) => /\blegal:\s*false\b/.test(source);
+  const hasGate = (source: string) => source.includes("legalReacceptBlock(") || (usesApiRoute(source) && !disablesLegal(source));
+
+  it("toda rota fora da lista chama legalReacceptBlock (direto ou pelo apiRoute sem legal: false)", () => {
+    const missing = guarded.filter((f) => !hasGate(f.source)).map((f) => f.path);
     expect(missing, `Rotas sem o bloqueio de reaceite (ou faltando na lista de rotas liberadas): ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("só a rota de aceite (legal/accept) pode usar apiRoute com legal: false", () => {
+    const disabled = files.filter((f) => disablesLegal(f.source)).map((f) => f.path);
+    expect(disabled.filter((path) => path !== "legal/accept/route.ts")).toEqual([]);
   });
 
   it("o bloqueio vem DEPOIS da checagem de login (401 antes de 403) e ANTES de qualquer acesso a dados", () => {
     const wrong: string[] = [];
-    for (const f of guarded) {
+    // O apiRoute garante a ordem por construção (e tests/unit/api/apiRoute.test.ts a prova): só as rotas
+    // com a chamada direta precisam da checagem por linha.
+    for (const f of guarded.filter((g) => !usesApiRoute(g.source))) {
       const lines = f.source.split(/\r?\n/);
       const gate = lines.findIndex((l) => l.includes("legalReacceptBlock("));
       const login = lines.findIndex((l) => l.includes("Não autenticado."));
@@ -76,7 +89,8 @@ describe("rotas de API e o bloqueio de reaceite", () => {
   });
 
   it("as rotas da lista NÃO são bloqueadas (senão o usuário não conseguiria sair nem aceitar)", () => {
-    const blocked = exempt.filter((f) => f.source.includes("legalReacceptBlock(")).map((f) => f.path);
+    // Rota liberada que use apiRoute precisa de `legal: false`, senão o wrapper a bloquearia.
+    const blocked = exempt.filter((f) => f.source.includes("legalReacceptBlock(") || (usesApiRoute(f.source) && !disablesLegal(f.source))).map((f) => f.path);
     expect(blocked).toEqual([]);
     expect(files.some((f) => f.path === "legal/accept/route.ts")).toBe(true);
     expect(files.some((f) => f.path === "auth/logout/route.ts")).toBe(true);
@@ -84,7 +98,8 @@ describe("rotas de API e o bloqueio de reaceite", () => {
 
   it("a rota de aceite exige login e grava as versões vigentes (não as do cliente)", () => {
     const accept = files.find((f) => f.path === "legal/accept/route.ts")!.source;
-    expect(accept).toContain("getCurrentUser()");
+    // Exige login: direto (getCurrentUser) ou pelo apiRoute (que responde 401 sem sessão).
+    expect(accept.includes("getCurrentUser()") || accept.includes("apiRoute(")).toBe(true);
     expect(accept).toContain("currentAcceptanceData()");
     expect(accept).not.toMatch(/termsVersion:\s*parsed/);
   });

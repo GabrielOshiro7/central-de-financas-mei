@@ -41,7 +41,7 @@ beforeAll(async () => {
   });
   userId = user.id;
   session.user = { id: user.id, name: user.name, email: user.email };
-  const business = await prisma.business.create({ data: { userId, name: "Empresa Lock", currency: "BRL", timezone: TZ } });
+  const business = await prisma.business.create({ data: { userId, name: "Empresa Lock", currency: "BRL", timezone: TZ, onboardingCompleted: true } });
   businessId = business.id;
   clientId = (await prisma.client.create({ data: { businessId, name: "Cliente Lock" } })).id;
   revenueCategoryId = (await prisma.category.findFirstOrThrow({ where: { businessId: null, type: "REVENUE", name: "Venda de serviços" } })).id;

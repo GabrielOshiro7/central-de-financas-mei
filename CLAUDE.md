@@ -112,6 +112,20 @@ Prisma Studio: `npm run prisma:studio`.
   `PATCH /api/business` (403 `REAUTH_REQUIRED`, checked in the route with
   `requireElevatedSession`; the form opens `ReauthModal` and resends). Add it to a new route that
   destroys data or changes money-wide settings.
+- **`apiRoute`** (`src/lib/api/route.ts`) is the wrapper for every authenticated route in `src/app/api/`
+  outside `auth/`: `export const POST = apiRoute({ limit: "write" }, async (request, context, { user,
+  business }) => {...})`. It does, in this order: login (401) → legal re-accept (403) → **per-user** rate
+  limit (429 + `Retry-After`, key `api:<category>:<userId>`, never by IP, counted *before* the body is read)
+  → `elevated` reauth (403 `REAUTH_REQUIRED`) → company load (`business: "onboarded"` by default: 404 without
+  company, 403 `ONBOARDING_REQUIRED` before onboarding is complete; `"any"` for `onboarding/*`; `"none"` for
+  `account/*` and `legal/accept`) → handler in a try/catch (500 with `toClientErrorMessage`; `redirect()`/
+  `notFound()` are rethrown via `unstable_rethrow`). Type the 2nd argument with `RouteContext<'/api/...'>` for
+  dynamic routes. `session: true` exposes `sessionId`/`elevatedUntil`; `elevated: true` (implies session) makes
+  the wrapper require the step-up, so prefer it over calling `requireElevatedSession` by hand. `legal: false`
+  is only for `legal/accept`. Limit categories and numbers are in `src/lib/api/rateLimits.ts` (`read`,
+  `write`, `import`, `insightsRegenerate`); a new category goes there with a comment on why. A route that
+  doesn't use `apiRoute` fails `tests/unit/apiRouteSweep.test.ts`; routes not yet migrated are listed in
+  `tests/unit/apiRoutePending.ts` (the list only shrinks).
 - **Reset tokens are single-use and atomic**: `reset-password` claims the token with a conditional
   `updateMany` and changes the password, deletes the other tokens and all sessions in one
   transaction; `forgot-password` deletes the user's previous tokens and does its work after the
