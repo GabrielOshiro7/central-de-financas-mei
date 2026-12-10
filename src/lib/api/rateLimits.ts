@@ -21,9 +21,11 @@ export const API_RATE_LIMITS = {
   // de forma sustentada. 60 por minuto.
   write: { limit: 60, windowMs: MINUTE },
   // Importacao de planilha (preview e confirmacao): le e processa um arquivo inteiro, entao e a
-  // rota mais cara em CPU/memoria. 10 a cada 10 minutos. O limite e contado ANTES de ler o corpo
-  // (ver apiRoute), para um abuso nao fazer o servidor parsear arquivo atras de arquivo.
-  import: { limit: 10, windowMs: 10 * MINUTE },
+  // rota mais cara em CPU/memoria. 20 a cada 10 minutos: preview e confirmacao dividem o mesmo
+  // contador (cada importacao gasta 2), entao cabem 10 importacoes, com folga para quem corrige a
+  // planilha e reenvia. O limite e contado ANTES de ler o corpo (ver apiRoute), para um abuso nao
+  // fazer o servidor parsear arquivo atras de arquivo.
+  import: { limit: 20, windowMs: 10 * MINUTE },
   // Botao "atualizar" dos insights. Hoje a IA e o NullProvider (nao chama nada externo), entao o
   // limite protege contra abuso e carga de banco (recalcula tudo a cada chamada); quando um
   // provedor real de IA entrar, ele passa a proteger tambem o custo por chamada. 10 por hora.
