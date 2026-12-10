@@ -310,9 +310,17 @@ arquivo do outro lado, avise e pergunte.
 - **Leitura:**
   - O `page.tsx` chama `requireOnboardedUser()` e depois **um** loader,
     `get<Pagina>PageData({ user, business }, params)`.
-  - O loader faz a sincronização (`materialize*`, `autoComplete*`) e as queries.
-  - O loader devolve um DTO tipado e serializável: dinheiro como string, dia como `YYYY-MM-DD`,
-    nenhum `Decimal`.
+  - O loader faz a sincronização com `syncBusinessState(ctx, scope?)` (`src/lib/sync/`), o único
+    ponto que materializa recorrências e conclui atendimentos vencidos. A ordem é fixa (lançamentos,
+    contas, atendimentos) e o padrão é tudo; um loader só restringe o que a página já sincronizava.
+    Página nova chama sem opções.
+  - O loader devolve um DTO tipado e serializável: dinheiro como string decimal (`decimalToString`),
+    dia como `YYYY-MM-DD`, instante como ISO, nenhum `Decimal`/`Date`/classe (`Serialized<T>` e
+    `serializeForClient` em `src/lib/serialize.ts`). Séries de gráfico usam `number` de propósito.
+  - Redirect e "não encontrado" são campos do DTO (`kind: "redirect" | "not_found" | "empty"`);
+    quem chama `redirect()`/`notFound()` é o `page.tsx`.
+  - Loaders em `src/lib/<dominio>/pageData.ts`, cada um com teste em `tests/integration/pageData/`
+    (`expectSerializable` e um caso de isolamento entre empresas).
   - O `page.tsx` não importa `db`, `queries` nem `mutations`.
 - **Escrita:**
   - O componente client chama `fetch("/api/...")`.
@@ -335,8 +343,9 @@ código nesse padrão:
 
 A migração é feita página por página e cada passo tem seu commit:
 
-1. Backend: criar o `syncBusinessState` central e o loader da página.
-2. Frontend: trocar o `page.tsx` para usar o loader.
+1. Backend: criar o `syncBusinessState` central e o loader da página. **Feito para as 7 páginas**
+   (dezembro de 2026); o guia de cada troca está em `docs/guia-loaders-frontend.md`.
+2. Frontend: trocar o `page.tsx` para usar o loader. Ao migrar uma página, ela sai da lista acima.
 3. Frontend: mover os estilos de status para `src/components/<dominio>/`.
 
 ## Testing notes
