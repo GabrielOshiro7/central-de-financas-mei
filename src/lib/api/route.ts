@@ -7,7 +7,7 @@ import { requireElevatedSession } from "@/lib/auth/guards";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import type { SessionUser } from "@/lib/auth/session";
 import { legalReacceptBlock } from "@/lib/legal/apiGate";
-import { toClientErrorMessage } from "@/lib/errors";
+import { DomainError, toClientErrorMessage } from "@/lib/errors";
 import { API_RATE_LIMITS, type RateLimitCategory } from "@/lib/api/rateLimits";
 
 // Wrapper central das rotas de API autenticadas do app (tudo em src/app/api fora de auth/).
@@ -18,7 +18,7 @@ import { API_RATE_LIMITS, type RateLimitCategory } from "@/lib/api/rateLimits";
 //   3. rate limit POR USUARIO         -> 429 RATE_LIMITED + Retry-After
 //   4. reautenticacao (`elevated`)    -> 403 REAUTH_REQUIRED
 //   5. carga da empresa (`business`)  -> 404 / 403 ONBOARDING_REQUIRED
-//   6. o handler, dentro de try/catch -> 500 generico em erro inesperado
+//   6. o handler, dentro de try/catch -> 400 com a mensagem para DomainError; 500 generico no resto
 //
 // O rate limit vem ANTES de o handler ler o corpo (request.json()/formData()): um abuso e barrado
 // sem o servidor parsear nada. O corpo e lido dentro do handler, depois do wrapper.
@@ -155,8 +155,16 @@ export function apiRoute<const O extends ApiRouteOptions, Ctx = unknown>(
     } catch (error) {
       // redirect()/notFound() e as APIs dinamicas do Next sao implementadas com throw: relancar.
       unstable_rethrow(error);
+      // Regra de negocio que escapou do handler: e erro do pedido, nao do servidor (400 com a
+      // mensagem, que e segura para o usuario por definicao).
+      if (error instanceof DomainError) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      // Todo o resto vira 500 generico, com o detalhe so no log. Um valor lancado que nao e Error
+      // (throw "x") e embrulhado: toClientErrorMessage relancaria e o cliente levaria o 500 cru.
+      const reason = error instanceof Error ? error : new Error(`valor lancado que nao e Error: ${String(error)}`);
       return NextResponse.json(
-        { error: toClientErrorMessage(error, options.name ?? routeLabel(request)) },
+        { error: toClientErrorMessage(reason, options.name ?? routeLabel(request)) },
         { status: 500 }
       );
     }

@@ -109,16 +109,17 @@ Prisma Studio: `npm run prisma:studio`.
   forwards only a `DomainError` message and turns anything else (Prisma, bugs) into a generic
   message plus a server-side `console.error`. Never return `error.message` of an arbitrary `Error`.
 - **Reauth (step-up)** is required by `DELETE /api/financeiro/transactions/[id]` and
-  `PATCH /api/business` (403 `REAUTH_REQUIRED`, checked in the route with
-  `requireElevatedSession`; the form opens `ReauthModal` and resends). Add it to a new route that
-  destroys data or changes money-wide settings.
+  `PATCH /api/business` (403 `REAUTH_REQUIRED`, checked by `apiRoute({ elevated: true })`, which calls
+  `requireElevatedSession`; the form opens `ReauthModal` and resends). Add `elevated: true` to a new
+  route that destroys data or changes money-wide settings.
 - **`apiRoute`** (`src/lib/api/route.ts`) is the wrapper for every authenticated route in `src/app/api/`
   outside `auth/`: `export const POST = apiRoute({ limit: "write" }, async (request, context, { user,
   business }) => {...})`. It does, in this order: login (401) → legal re-accept (403) → **per-user** rate
   limit (429 + `Retry-After`, key `api:<category>:<userId>`, never by IP, counted *before* the body is read)
   → `elevated` reauth (403 `REAUTH_REQUIRED`) → company load (`business: "onboarded"` by default: 404 without
   company, 403 `ONBOARDING_REQUIRED` before onboarding is complete; `"any"` for `onboarding/*`; `"none"` for
-  `account/*` and `legal/accept`) → handler in a try/catch (500 with `toClientErrorMessage`; `redirect()`/
+  `account/*` and `legal/accept`) → handler in a try/catch (a `DomainError` that escapes → 400 with its message; anything else → generic
+  500 via `toClientErrorMessage`; `redirect()`/
   `notFound()` are rethrown via `unstable_rethrow`). Type the 2nd argument with `RouteContext<'/api/...'>` for
   dynamic routes. `session: true` exposes `sessionId`/`elevatedUntil`; `elevated: true` (implies session) makes
   the wrapper require the step-up, so prefer it over calling `requireElevatedSession` by hand. `legal: false`

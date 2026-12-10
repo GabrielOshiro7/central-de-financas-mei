@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
+import { GENERIC_ERROR_MESSAGE } from "@/lib/errors";
 
 // Testa o wrapper apiRoute (src/lib/api/route.ts) sem Next nem banco: cookies e prisma sao
 // substituidos por dubles; rateLimit, toClientErrorMessage e unstable_rethrow sao os reais.
@@ -294,13 +295,26 @@ describe("apiRoute: erros dentro do handler", () => {
     expect(await res.text()).not.toContain("10.0.0.5");
   });
 
-  it("DomainError tem a mensagem repassada (regra de negocio)", async () => {
+  it("DomainError que escapa do handler vira 400 com a mensagem (regra de negocio, nao erro do servidor)", async () => {
     const { DomainError } = await import("@/lib/errors");
     const res = await apiRoute({ limit: "write" }, () => {
       throw new DomainError("Horário indisponível.");
     })(request(), undefined);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Horário indisponível." });
+  });
+
+  it("um valor lancado que nao e Error tambem vira o 500 generico em JSON, sem vazar o valor", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await apiRoute({ limit: "write" }, () => {
+      throw "segredo-interno-123";
+    })(request(), undefined);
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body).toEqual({ error: GENERIC_ERROR_MESSAGE });
+    expect(JSON.stringify(body)).not.toContain("segredo-interno-123");
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 
   it("redirect() e relancado, nao engolido como 500", async () => {
