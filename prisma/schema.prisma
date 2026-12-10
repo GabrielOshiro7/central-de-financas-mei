@@ -33,6 +33,16 @@ model User {
   termsVersion    String?   @map("terms_version")
   privacyVersion  String?   @map("privacy_version")
 
+  // Verificacao em duas etapas (2FA por app autenticador, TOTP RFC 6238). NULL em twoFactorEnabledAt =
+  // desligado (o login funciona so com a senha). Os dois segredos ficam CIFRADOS (fieldCrypto, contextos
+  // "user.totpSecret" e "user.totpPendingSecret"): nunca em texto no banco. totpPendingSecret existe so
+  // entre "iniciar a configuracao" e "confirmar com um codigo". totpLastUsedStep e o ultimo passo de 30 s
+  // aceito (anti-replay: o mesmo codigo, ou um mais antigo, nao vale duas vezes).
+  twoFactorEnabledAt DateTime? @map("two_factor_enabled_at")
+  totpSecret         String?   @map("totp_secret")
+  totpPendingSecret  String?   @map("totp_pending_secret")
+  totpLastUsedStep   Int?      @map("totp_last_used_step")
+
   sessions         Session[]
   insightReads     InsightRead[]
   resetTokens      PasswordResetToken[]
@@ -40,8 +50,44 @@ model User {
   financialEntries FinancialEntry[]
   sales            Sale[]
   auditLogs        AuditLog[]
+  recoveryCodes    RecoveryCode[]
+  loginChallenges  LoginChallenge[]
 
   @@map("users")
+}
+
+// Codigos de recuperacao do 2FA: 10 por vez, mostrados uma unica vez ao gerar; o banco guarda so o
+// SHA-256 (hex). Uso unico: usedAt marca o gasto. Gerar um novo lote apaga o anterior.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  codeHash  String    @unique @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
+}
+
+// Desafio do login em duas etapas: nasce quando a senha confere e o usuario tem 2FA. O token (aleatorio)
+// vai num cookie httpOnly; o banco guarda so o SHA-256. Vale 5 minutos e no maximo 5 tentativas.
+// rememberMe guarda a escolha da tela de login para a sessao criada depois do codigo.
+model LoginChallenge {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  rememberMe Boolean  @default(false) @map("remember_me")
+  attempts   Int      @default(0)
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("login_challenges")
 }
 
 enum BusinessType {
@@ -1053,6 +1099,11 @@ enum AuditAction {
   BUSINESS_UPDATED
   TRANSACTION_DELETED
   IMPORT_CONFIRMED
+  TWO_FACTOR_ENABLED
+  TWO_FACTOR_DISABLED
+  TWO_FACTOR_FAILED
+  RECOVERY_CODE_USED
+  RECOVERY_CODES_REGENERATED
 
   @@map("audit_action")
 }
