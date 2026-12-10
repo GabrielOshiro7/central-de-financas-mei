@@ -1,23 +1,9 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { previewImport } from "@/lib/finance/importPreview";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 import { MAX_IMPORT_FILE_SIZE_BYTES } from "@/lib/finance/importParsing";
 
-export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
-  const business = await prisma.business.findUnique({ where: { userId: user.id } });
-  if (!business) {
-    return NextResponse.json({ error: "Empresa não encontrada." }, { status: 404 });
-  }
-
+export const POST = apiRoute({ limit: "import" }, async (request, _context, { business }) => {
   const formData = await request.formData().catch(() => null);
   const file = formData?.get("file");
   if (!file || !(file instanceof File)) {
@@ -51,4 +37,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json(result);
-}
+});

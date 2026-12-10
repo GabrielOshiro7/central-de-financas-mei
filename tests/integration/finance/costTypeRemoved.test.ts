@@ -18,8 +18,8 @@ let userId: string;
 let businessId: string;
 let expenseCategoryId: string;
 
-function post(handler: (r: Request) => Promise<Response>, body: unknown) {
-  return handler(new Request("http://localhost/api/x", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+function post(handler: (r: Request, ctx: unknown) => Promise<Response>, body: unknown) {
+  return handler(new Request("http://localhost/api/x", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), undefined);
 }
 
 beforeAll(async () => {
@@ -28,7 +28,7 @@ beforeAll(async () => {
   });
   userId = user.id;
   session.user = { id: user.id, name: user.name, email: user.email, legalAcceptedAt: user.legalAcceptedAt, termsVersion: user.termsVersion, privacyVersion: user.privacyVersion };
-  businessId = (await prisma.business.create({ data: { userId, name: "Empresa Sem Custo", currency: "BRL" } })).id;
+  businessId = (await prisma.business.create({ data: { userId, name: "Empresa Sem Custo", currency: "BRL", onboardingCompleted: true } })).id;
   expenseCategoryId = (await prisma.category.findFirstOrThrow({ where: { businessId: null, type: "EXPENSE", name: "Mercadoria" } })).id;
 });
 
