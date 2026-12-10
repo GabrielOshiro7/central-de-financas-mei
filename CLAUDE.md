@@ -16,9 +16,11 @@ without being asked.
 
 ```bash
 npm install
-cp .env.example .env          # defaults already match docker-compose.yml
+cp .env.example .env          # defaults already match docker-compose.yml, except:
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # paste into FIELD_ENCRYPTION_KEY (.env and .env.test)
 docker compose up -d          # Postgres on localhost:5432
 npx prisma migrate dev        # apply migrations (also runs generate implicitly on first use)
+npm run clients:encrypt-documents   # once after the client-document encryption migration (idempotent)
 npx prisma generate           # regenerate the Prisma client after schema.prisma changes
 npx next typegen              # regenerate route types (see "Typed routes" below)
 npm run dev                   # http://localhost:3000
@@ -107,7 +109,10 @@ Prisma Studio: `npm run prisma:studio`.
 - **Errors never leak internals**: business-rule failures inside a transaction throw
   `DomainError` (`src/lib/errors.ts`); catch blocks return `toClientErrorMessage(error, ctx)`, which
   forwards only a `DomainError` message and turns anything else (Prisma, bugs) into a generic
-  message plus a server-side `console.error`. Never return `error.message` of an arbitrary `Error`.
+  message plus a server-side log. Never return `error.message` of an arbitrary `Error`. Log unexpected
+  errors with `logUnexpectedError` (same file): for Prisma errors it logs only name, code and model/fields,
+  because their message echoes query values (client name, phone, e-mail). Never `console.error(error)`
+  directly in code that touches client data.
 - **Reauth (step-up)** is required by `DELETE /api/financeiro/transactions/[id]` and
   `PATCH /api/business` (403 `REAUTH_REQUIRED`, checked by `apiRoute({ elevated: true })`, which calls
   `requireElevatedSession`; the form opens `ReauthModal` and resends). Add `elevated: true` to a new
@@ -127,9 +132,30 @@ Prisma Studio: `npm run prisma:studio`.
   `write`, `import`, `insightsRegenerate`); a new category goes there with a comment on why. A route that
   doesn't use `apiRoute` fails `tests/unit/apiRouteSweep.test.ts` (no exceptions outside `auth/`).
   `onboarding/answer` uses `business: "none"` on purpose: the company is created by its own step 1.
+- **2FA (TOTP), backend only so far** (the screens are Gabriel's; contract in
+  `src/lib/auth/twoFactorTypes.ts`): `src/lib/auth/totp.ts` is pure `node:crypto` (SHA1, 30 s, 6 digits,
+  ±1 step); `twoFactor.ts` holds the Prisma logic without Next, routes stay thin. `users.totp_secret` /
+  `totp_pending_secret` are encrypted with `fieldCrypto` (contexts `user.totpSecret` /
+  `user.totpPendingSecret`); recovery codes (`recovery_codes`, 80 bits) are stored only as SHA-256 and are
+  single-use. Correct password + 2FA on → no session: a `login_challenges` row (hash only) + cookie
+  `login_2fa` (5 min, `Path=/api/auth/login`); `POST /api/auth/login/2fa` checks the code and then calls
+  `createUserSession`. Limits: 5 attempts per challenge, 10 per user (no IP) and 30 per IP per 15 min.
+  Anti-replay via a conditional `UPDATE` on `users.totp_last_used_step`. `account/2fa/{setup,enable,
+  disable,recovery-codes}` require `elevated`; `enable` kills the other sessions. Password reset does not
+  turn 2FA off but deletes pending login challenges; `/api/auth/reauth` is still password-only.
+- **Encrypted fields** (`src/lib/crypto/fieldCrypto.ts`): AES-256-GCM with the master key
+  `FIELD_ENCRYPTION_KEY` (32 bytes base64, one per environment, never in git; losing it loses the data).
+  The field name goes in as AAD (`context`), values carry the `enc:v1:` prefix, and `blindIndex` (HMAC,
+  separate derived key) allows exact-match search. The client document (`Client.document`, CPF/CNPJ) is
+  stored encrypted with `Client.documentHash` for search: write only via `documentColumns`, read only via
+  `readClientDocument`/`withReadableDocument` (`src/lib/clients/document.ts`), search only with
+  `documentSearchClause` (exact match of the normalized value; partial search no longer exists). Legacy
+  plain-text rows are read as-is until `npm run clients:encrypt-documents` (idempotent, batched, logs no
+  documents) runs; it must run on deploy right after the migration. Ciphertext that fails to decrypt
+  throws on purpose (returning empty would make the next save wipe the document).
 - **Reset tokens are single-use and atomic**: `reset-password` claims the token with a conditional
-  `updateMany` and changes the password, deletes the other tokens and all sessions in one
-  transaction; `forgot-password` deletes the user's previous tokens and does its work after the
+  `updateMany` and changes the password, deletes the other tokens, all sessions and pending 2FA login
+  challenges in one transaction; `forgot-password` deletes the user's previous tokens and does its work after the
   response (`src/lib/background.ts` → `runAfterResponse`) so timing doesn't reveal whether the
   account exists. In integration tests (no Next request scope) `runAfterResponse` runs the task
   immediately; `await flushBackgroundTasks()` before asserting.
@@ -226,6 +252,23 @@ never from a client-supplied id (body, query string, or URL param). There is no 
 style route; `/empresa`, `/financeiro`, etc. are implicitly scoped to "my company." When adding a
 new authenticated route, follow the same rule: derive the owner from `getCurrentUser()`/
 `requireOnboardedUser()`, never trust an id from the request.
+
+Ids of *other* tables that do come in the body (`clientId`, `productId`, `categoryId`, `appointmentId`...)
+are checked in two layers:
+
+- **Code** (`src/lib/**`: `assertClientBelongsToBusiness`, `assertCategoryMatches`,
+  `assertProductsBelongToBusiness`...) answers exactly like a nonexistent id ("... não encontrado."), so it
+  never reveals that the id exists in another company. Global categories (`business_id` NULL) are allowed.
+- **Database**: the `cb_guard_*` triggers (migration `20261210100000_cross_business_guards`, not visible in
+  `schema.prisma`) reject any FK pointing at another company's row (`cross_business_reference`, SQLSTATE
+  `CB001`, DETAIL `table.column`). A `CB001` in production means a bug or an attack; it falls into the
+  generic error. A new table with an FK to a company table needs its trigger in the same migration; a new
+  FK column on an existing table joins the trigger's `UPDATE OF` list and function body.
+
+Attack tests live in `tests/integration/security/` (`crossBusiness.test.ts` through code and routes,
+`crossBusinessGuards.test.ts` straight against the DB, fixture `tests/helpers/crossBusinessFixture.ts`);
+a new write path with an FK gets a case there. The triggers don't validate existing rows; the legacy
+audit queries are at the end of the migration's `rollback.sql` (each must return 0).
 
 ### Icons
 
