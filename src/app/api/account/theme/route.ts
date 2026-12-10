@@ -1,19 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { THEME_COOKIE, themeCookieOptions, themeFromPreference, themePreferenceSchema } from "@/lib/theme";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
 // Preferencia de tema do usuario LOGADO (claro/escuro). Sempre do usuario da
 // sessao - nunca um id vindo da requisicao. Visitante nao chama esta rota (so cookie).
-export async function PUT(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
+export const PUT = apiRoute({ limit: "write", business: "none" }, async (request, _context, { user }) => {
   const body = await request.json().catch(() => null);
   const parsed = themePreferenceSchema.safeParse(body);
   if (!parsed.success) {
@@ -30,4 +22,4 @@ export async function PUT(request: Request) {
   const response = NextResponse.json({ theme: updated.themePreference });
   response.cookies.set(THEME_COOKIE, theme, themeCookieOptions);
   return response;
-}
+});

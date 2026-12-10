@@ -45,18 +45,7 @@ export const PENDING_OPERACAO_ROUTES: readonly string[] = [
 ];
 
 // Bloco 3: conta, empresa, insights, legal e onboarding.
-export const PENDING_CONTA_ROUTES: readonly string[] = [
-  "account/profile/route.ts",
-  "account/theme/route.ts",
-  "business/opening-balance/route.ts",
-  "business/route.ts",
-  "business/timezone/route.ts",
-  "insights/read/route.ts",
-  "insights/route.ts",
-  "legal/accept/route.ts",
-  "onboarding/answer/route.ts",
-  "onboarding/complete/route.ts",
-];
+export const PENDING_CONTA_ROUTES: readonly string[] = [];
 
 export const PENDING_API_ROUTES: readonly string[] = [
   ...PENDING_FINANCEIRO_ROUTES,

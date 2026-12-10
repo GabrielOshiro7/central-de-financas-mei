@@ -1,20 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { profileSchema } from "@/lib/validation/auth";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 import { recordAudit } from "@/lib/audit/record";
 
 // Atualiza so o nome. O e-mail nao e editavel por aqui (ver comentario de
 // profileSchema em src/lib/validation/auth.ts).
-export async function PATCH(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
+export const PATCH = apiRoute({ limit: "write", business: "none" }, async (request, _context, { user }) => {
   const body = await request.json().catch(() => null);
   const parsed = profileSchema.safeParse(body);
   if (!parsed.success) {
@@ -32,4 +24,4 @@ export async function PATCH(request: Request) {
 
   recordAudit({ action: "PROFILE_UPDATED", userId: user.id, request, metadata: { fields: ["name"] } });
   return NextResponse.json({ user: updated });
-}
+});
