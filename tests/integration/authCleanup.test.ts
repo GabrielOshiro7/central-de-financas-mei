@@ -163,13 +163,20 @@ describe("cleanupExpiredAuthData: lote", () => {
     const sessions = await Promise.all(Array.from({ length: 7 }, () => addSession(user.id, ago(48 * H), ago(48 * H))));
     const tokens = await Promise.all(Array.from({ length: 7 }, () => addToken(user.id, ago(48 * H))));
 
+    // A limpeza e GLOBAL e outros arquivos de teste rodam em paralelo no mesmo banco (criando
+    // sessoes/links vencidos a qualquer momento). Por isso o teste nao conta o banco inteiro: confere
+    // que cada disparo apaga EXATAMENTE o lote enquanto ha 3+ apagaveis (os 7 daqui garantem isso no
+    // 1o), NUNCA mais que o lote, e que os registros daqui acabam saindo nos disparos seguintes.
     expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 3, resetTokens: 3 });
-    expect((await sessionsLeft(sessions)).size).toBe(4);
-    expect((await tokensLeft(tokens)).size).toBe(4);
+    expect((await sessionsLeft(sessions)).size).toBeGreaterThanOrEqual(4);
+    expect((await tokensLeft(tokens)).size).toBeGreaterThanOrEqual(4);
 
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 3, resetTokens: 3 });
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 1, resetTokens: 1 });
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 0, resetTokens: 0 });
+    for (let round = 0; round < 50; round += 1) {
+      if ((await sessionsLeft(sessions)).size === 0 && (await tokensLeft(tokens)).size === 0) break;
+      const removed = await cleanupExpiredAuthData(new Date(), 3);
+      expect(removed.sessions).toBeLessThanOrEqual(3);
+      expect(removed.resetTokens).toBeLessThanOrEqual(3);
+    }
     expect((await sessionsLeft(sessions)).size).toBe(0);
     expect((await tokensLeft(tokens)).size).toBe(0);
   });

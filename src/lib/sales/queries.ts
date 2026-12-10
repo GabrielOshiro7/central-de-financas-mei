@@ -125,7 +125,8 @@ export async function getSaleById(businessId: string, id: string) {
   return prisma.sale.findFirst({
     where: { id, businessId },
     include: {
-      client: true,
+      // Sem o documento (cifrado) e o hash: nenhuma tela daqui usa, entao nem sai do banco.
+      client: { omit: { document: true, documentHash: true } },
       category: { select: { id: true, name: true, type: true } },
       items: { include: { product: { select: { id: true, name: true } } } },
       // Parcelas por dia de vencimento e, no empate, id (F6b-2).
