@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { documentColumns } from "@/lib/clients/document";
 import { checkChangedPhone } from "@/lib/phone/phoneServer";
 import type { PhoneFieldName } from "@/lib/phone/rules";
 import type { ClientType, Prisma, PrismaClient } from "@prisma/client";
@@ -46,7 +47,8 @@ export async function createClient(businessId: string, input: ClientInput): Prom
       name: input.name,
       tradeName: input.tradeName || null,
       clientType: input.clientType,
-      document: input.document || null,
+      // Cifrado + indice cego para busca exata (document.ts); vazio grava null nos dois.
+      ...documentColumns(input.document),
       phone: input.phone || null,
       whatsapp: input.whatsapp || null,
       email: input.email || null,
@@ -80,7 +82,8 @@ export async function updateClient(
       name: input.name,
       tradeName: input.tradeName || null,
       clientType: input.clientType,
-      document: input.document || null,
+      // Cifrado + indice cego para busca exata (document.ts); vazio grava null nos dois.
+      ...documentColumns(input.document),
       phone: input.phone || null,
       whatsapp: input.whatsapp || null,
       email: input.email || null,

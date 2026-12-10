@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { logUnexpectedError } from "@/lib/errors";
 
 // Roda uma tarefa DEPOIS de a resposta ser enviada (next/server `after`),
 // sem nunca derrubar nem atrasar a requisicao. Usado onde o tempo de resposta
@@ -15,7 +16,7 @@ export function runAfterResponse(task: () => Promise<void>): void {
     try {
       await task();
     } catch (error) {
-      console.error("[background] tarefa falhou:", error);
+      logUnexpectedError("background", error);
     }
   };
 

@@ -547,19 +547,24 @@ model Client {
   businessId String   @map("business_id")
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  name        String
-  tradeName   String?    @map("trade_name")
-  clientType  ClientType @default(PESSOA_FISICA) @map("client_type")
-  document    String?
-  phone       String?
-  whatsapp    String?
-  email       String?
-  addressLine String?    @map("address_line")
-  city        String?
-  state       String?
-  country     String?
-  notes       String?
-  active      Boolean    @default(true)
+  name       String
+  tradeName  String?    @map("trade_name")
+  clientType ClientType @default(PESSOA_FISICA) @map("client_type")
+  // CPF/CNPJ: gravado CIFRADO ("enc:v1:...", src/lib/crypto/fieldCrypto.ts). Linhas antigas em texto claro
+  // sao aceitas na leitura ate o script clients:encrypt-documents rodar. Nao consulte esta coluna direto:
+  // use src/lib/clients/document.ts.
+  document String?
+  // Indice cego (HMAC) do documento normalizado: busca EXATA sem decifrar.
+  documentHash String?  @map("document_hash")
+  phone        String?
+  whatsapp     String?
+  email        String?
+  addressLine  String?  @map("address_line")
+  city         String?
+  state        String?
+  country      String?
+  notes        String?
+  active       Boolean  @default(true)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -569,6 +574,7 @@ model Client {
 
   @@index([businessId, active])
   @@index([businessId, name])
+  @@index([businessId, documentHash])
   @@map("clients")
 }
 

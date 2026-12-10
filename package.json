@@ -12,6 +12,7 @@
     "test:db:prepare": "tsx tests/scripts/test-db-prepare.ts",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
+    "clients:encrypt-documents": "tsx scripts/encrypt-client-documents.ts",
     "licenses:generate": "node scripts/licenses.mjs",
     "licenses:check": "node scripts/licenses.mjs --check"
   },

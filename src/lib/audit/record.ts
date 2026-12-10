@@ -3,6 +3,7 @@ import type { AuditAction, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getClientIp } from "@/lib/http";
 import { runAfterResponse } from "@/lib/background";
+import { logUnexpectedError } from "@/lib/errors";
 
 // Trilha de auditoria de seguranca (fase 2). Regras:
 // - NUNCA lanca: uma falha de auditoria (banco fora, etc.) nao pode derrubar
@@ -55,7 +56,7 @@ async function persist(row: Prisma.AuditLogUncheckedCreateInput): Promise<void> 
   try {
     await prisma.auditLog.create({ data: row });
   } catch (error) {
-    console.error("[audit] falha ao gravar o evento", row.action, error);
+    logUnexpectedError(`audit ${row.action}`, error);
   }
 }
 

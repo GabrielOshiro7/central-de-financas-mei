@@ -1,6 +1,7 @@
 import { Prisma, type SaleStatus, type BillStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { phoneSearchDigits } from "@/lib/clients/phoneSearch";
+import { documentSearchClause, withReadableDocument } from "@/lib/clients/document";
 import { compareKeys, dbDateToKey, todayKey, type BusinessClock } from "@/lib/time/zoned";
 
 const { Decimal } = Prisma;
@@ -46,6 +47,9 @@ export async function listClients(
       ).map((row) => row.id)
     : [];
 
+  // Documento: so igualdade exata (indice cego do termo normalizado); o texto do documento esta cifrado.
+  const documentClause = filters.search ? documentSearchClause(filters.search) : null;
+
   const where: Prisma.ClientWhereInput = {
     businessId,
     ...(status === "ACTIVE" ? { active: true } : status === "INACTIVE" ? { active: false } : {}),
@@ -59,7 +63,7 @@ export async function listClients(
             { phone: { contains: filters.search, mode: "insensitive" } },
             { whatsapp: { contains: filters.search, mode: "insensitive" } },
             { email: { contains: filters.search, mode: "insensitive" } },
-            { document: { contains: filters.search, mode: "insensitive" } },
+            ...(documentClause ? [documentClause] : []),
             ...(phoneMatchIds.length > 0 ? [{ id: { in: phoneMatchIds } }] : []),
           ],
         }
@@ -76,7 +80,7 @@ export async function listClients(
     prisma.client.count({ where }),
   ]);
 
-  return { items, total, page, pageSize };
+  return { items: items.map(withReadableDocument), total, page, pageSize };
 }
 
 // Usado pelo seletor de cliente ao lançar uma venda nova - só clientes
@@ -99,11 +103,14 @@ export async function listVisibleClients(businessId: string, search?: string) {
     },
     orderBy: { name: "asc" },
     take: 50,
+    // O seletor so precisa de nome/contato: o documento (cifrado) nem sai do banco.
+    omit: { document: true, documentHash: true },
   });
 }
 
 export async function getClientById(businessId: string, id: string) {
-  return prisma.client.findFirst({ where: { id, businessId } });
+  const client = await prisma.client.findFirst({ where: { id, businessId } });
+  return client ? withReadableDocument(client) : null;
 }
 
 // Datas de compra sao os DIAS das vendas (Sale.saleOn, @db.Date, Etapa F6c).
