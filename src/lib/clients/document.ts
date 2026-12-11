@@ -11,8 +11,17 @@ import { blindIndex, decryptField, encryptField, isEncryptedField } from "@/lib/
 //   dado adulterado) LANCA: devolver vazio faria o proximo "salvar" apagar o documento do cliente.
 // - BUSCA: so igualdade exata do documento normalizado (`documentSearchClause`). Busca por pedaco nao
 //   existe mais (nao da para fazer sobre texto cifrado).
+// - AMARRADO A EMPRESA: o contexto da cifra (AAD) e a finalidade do indice cego levam o id da empresa
+//   (`client.document:<businessId>`). Assim o mesmo CPF em duas empresas gera hashes diferentes (quem le o
+//   banco nao correlaciona empresas) e um texto cifrado copiado para o cliente de outra empresa nao decifra.
+//   Nao ha compatibilidade com o contexto antigo (so "client.document"): nunca houve dado real cifrado com
+//   ele, so bancos de teste.
 
-export const CLIENT_DOCUMENT_CONTEXT = "client.document";
+const CLIENT_DOCUMENT_CONTEXT_PREFIX = "client.document";
+
+export function clientDocumentContext(businessId: string): string {
+  return `${CLIENT_DOCUMENT_CONTEXT_PREFIX}:${businessId}`;
+}
 
 // Forma canonica para comparar documentos: letras e digitos, em maiusculas. "123.456.789-09",
 // "12345678909" e "123 456 789 09" viram o mesmo valor; o CNPJ alfanumerico ("12.ABC.345/01DE-35")
@@ -25,30 +34,31 @@ export type DocumentColumns = { document: string | null; documentHash: string | 
 
 // Colunas a gravar para o documento recebido do formulario. Vazio (ou so espacos) grava null nos dois.
 // Um valor sem nenhuma letra/digito (ex.: "---") e guardado cifrado, mas sem hash (nao ha o que buscar).
-export function documentColumns(value: string | null | undefined): DocumentColumns {
+export function documentColumns(businessId: string, value: string | null | undefined): DocumentColumns {
   const trimmed = value?.trim();
   if (!trimmed) return { document: null, documentHash: null };
   const normalized = normalizeClientDocument(trimmed);
+  const context = clientDocumentContext(businessId);
   return {
-    document: encryptField(trimmed, CLIENT_DOCUMENT_CONTEXT),
-    documentHash: normalized ? blindIndex(normalized, CLIENT_DOCUMENT_CONTEXT) : null,
+    document: encryptField(trimmed, context),
+    documentHash: normalized ? blindIndex(normalized, context) : null,
   };
 }
 
 // Valor guardado -> texto claro. null continua null; texto claro antigo passa como esta.
-export function readClientDocument(stored: string | null): string | null {
+export function readClientDocument(businessId: string, stored: string | null): string | null {
   if (stored === null) return null;
-  return isEncryptedField(stored) ? decryptField(stored, CLIENT_DOCUMENT_CONTEXT) : stored;
+  return isEncryptedField(stored) ? decryptField(stored, clientDocumentContext(businessId)) : stored;
 }
 
 // Mesma linha, com `document` legivel. Use em toda consulta que devolve clientes para uma pagina/rota.
-export function withReadableDocument<T extends { document: string | null }>(client: T): T {
-  return { ...client, document: readClientDocument(client.document) };
+export function withReadableDocument<T extends { document: string | null }>(businessId: string, client: T): T {
+  return { ...client, document: readClientDocument(businessId, client.document) };
 }
 
 // Condicao de busca por documento para o `OR` de `listClients`: igualdade do hash do termo normalizado.
 // null quando o termo nao tem letra nem digito (nada a buscar).
-export function documentSearchClause(term: string): { documentHash: string } | null {
+export function documentSearchClause(businessId: string, term: string): { documentHash: string } | null {
   const normalized = normalizeClientDocument(term);
-  return normalized ? { documentHash: blindIndex(normalized, CLIENT_DOCUMENT_CONTEXT) } : null;
+  return normalized ? { documentHash: blindIndex(normalized, clientDocumentContext(businessId)) } : null;
 }

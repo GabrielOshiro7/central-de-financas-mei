@@ -48,7 +48,7 @@ export async function createClient(businessId: string, input: ClientInput): Prom
       tradeName: input.tradeName || null,
       clientType: input.clientType,
       // Cifrado + indice cego para busca exata (document.ts); vazio grava null nos dois.
-      ...documentColumns(input.document),
+      ...documentColumns(businessId, input.document),
       phone: input.phone || null,
       whatsapp: input.whatsapp || null,
       email: input.email || null,
@@ -83,7 +83,7 @@ export async function updateClient(
       tradeName: input.tradeName || null,
       clientType: input.clientType,
       // Cifrado + indice cego para busca exata (document.ts); vazio grava null nos dois.
-      ...documentColumns(input.document),
+      ...documentColumns(businessId, input.document),
       phone: input.phone || null,
       whatsapp: input.whatsapp || null,
       email: input.email || null,

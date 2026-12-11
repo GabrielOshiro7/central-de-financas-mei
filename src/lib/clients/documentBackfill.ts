@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { blindIndex, decryptField, encryptField, isEncryptedField } from "@/lib/crypto/fieldCrypto";
-import { CLIENT_DOCUMENT_CONTEXT, normalizeClientDocument } from "@/lib/clients/document";
+import { clientDocumentContext, normalizeClientDocument } from "@/lib/clients/document";
 
 // Migra os documentos de clientes que ainda estao em TEXTO CLARO (gravados antes da cifra) e preenche
 // o indice cego das linhas que ficaram sem ele. Chamado por `npm run clients:encrypt-documents`
@@ -26,7 +26,12 @@ export type BackfillResult = {
 
 export const BACKFILL_BATCH_SIZE = 500;
 
-export async function encryptLegacyClientDocuments(batchSize: number = BACKFILL_BATCH_SIZE): Promise<BackfillResult> {
+// `options.businessIds` restringe a empresas especificas (uso dos testes: outros testes em paralelo criam
+// clientes em texto claro e nao podem ser migrados no meio). Sem ele, migra o banco todo (o script).
+export async function encryptLegacyClientDocuments(
+  batchSize: number = BACKFILL_BATCH_SIZE,
+  options: { businessIds?: string[] } = {}
+): Promise<BackfillResult> {
   const result: BackfillResult = { scanned: 0, updated: 0, failed: 0, skipped: 0 };
   let cursor: string | undefined;
 
@@ -34,10 +39,11 @@ export async function encryptLegacyClientDocuments(batchSize: number = BACKFILL_
     const rows = await prisma.client.findMany({
       where: {
         ...(cursor ? { id: { gt: cursor } } : {}),
+        ...(options.businessIds ? { businessId: { in: options.businessIds } } : {}),
         document: { not: null },
         OR: [{ NOT: { document: { startsWith: "enc:v1:" } } }, { documentHash: null }],
       },
-      select: { id: true, document: true, documentHash: true },
+      select: { id: true, businessId: true, document: true, documentHash: true },
       orderBy: { id: "asc" },
       take: batchSize,
     });
@@ -47,11 +53,13 @@ export async function encryptLegacyClientDocuments(batchSize: number = BACKFILL_
     for (const row of rows) {
       result.scanned += 1;
       const stored = row.document as string;
+      // Contexto e indice sao por empresa: usa o businessId da propria linha.
+      const context = clientDocumentContext(row.businessId);
 
       let plain: string;
       if (isEncryptedField(stored)) {
         try {
-          plain = decryptField(stored, CLIENT_DOCUMENT_CONTEXT);
+          plain = decryptField(stored, context);
         } catch {
           result.failed += 1;
           continue;
@@ -62,8 +70,8 @@ export async function encryptLegacyClientDocuments(batchSize: number = BACKFILL_
 
       const trimmed = plain.trim();
       const normalized = trimmed ? normalizeClientDocument(trimmed) : "";
-      const nextHash = normalized ? blindIndex(normalized, CLIENT_DOCUMENT_CONTEXT) : null;
-      const nextDocument = !trimmed ? null : isEncryptedField(stored) ? stored : encryptField(trimmed, CLIENT_DOCUMENT_CONTEXT);
+      const nextHash = normalized ? blindIndex(normalized, context) : null;
+      const nextDocument = !trimmed ? null : isEncryptedField(stored) ? stored : encryptField(trimmed, context);
 
       if (nextDocument === stored && nextHash === row.documentHash) continue;
 

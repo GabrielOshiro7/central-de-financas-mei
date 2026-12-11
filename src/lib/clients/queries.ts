@@ -48,7 +48,7 @@ export async function listClients(
     : [];
 
   // Documento: so igualdade exata (indice cego do termo normalizado); o texto do documento esta cifrado.
-  const documentClause = filters.search ? documentSearchClause(filters.search) : null;
+  const documentClause = filters.search ? documentSearchClause(businessId, filters.search) : null;
 
   const where: Prisma.ClientWhereInput = {
     businessId,
@@ -80,7 +80,7 @@ export async function listClients(
     prisma.client.count({ where }),
   ]);
 
-  return { items: items.map(withReadableDocument), total, page, pageSize };
+  return { items: items.map((client) => withReadableDocument(businessId, client)), total, page, pageSize };
 }
 
 // Usado pelo seletor de cliente ao lançar uma venda nova - só clientes
@@ -110,7 +110,7 @@ export async function listVisibleClients(businessId: string, search?: string) {
 
 export async function getClientById(businessId: string, id: string) {
   const client = await prisma.client.findFirst({ where: { id, businessId } });
-  return client ? withReadableDocument(client) : null;
+  return client ? withReadableDocument(businessId, client) : null;
 }
 
 // Datas de compra sao os DIAS das vendas (Sale.saleOn, @db.Date, Etapa F6c).
