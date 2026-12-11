@@ -135,21 +135,33 @@ Prisma Studio: `npm run prisma:studio`.
 - **2FA (TOTP), backend only so far** (the screens are Gabriel's; contract in
   `src/lib/auth/twoFactorTypes.ts`): `src/lib/auth/totp.ts` is pure `node:crypto` (SHA1, 30 s, 6 digits,
   ±1 step); `twoFactor.ts` holds the Prisma logic without Next, routes stay thin. `users.totp_secret` /
-  `totp_pending_secret` are encrypted with `fieldCrypto` (contexts `user.totpSecret` /
-  `user.totpPendingSecret`); recovery codes (`recovery_codes`, 80 bits) are stored only as SHA-256 and are
-  single-use. Correct password + 2FA on → no session: a `login_challenges` row (hash only) + cookie
+  `totp_pending_secret` are encrypted with `fieldCrypto` (contexts `user.totpSecret:<userId>` /
+  `user.totpPendingSecret:<userId>`); recovery codes (`recovery_codes`, 80 bits) are stored only as SHA-256
+  and are single-use. Correct password + 2FA on → no session: a `login_challenges` row (hash only) + cookie
   `login_2fa` (5 min, `Path=/api/auth/login`); `POST /api/auth/login/2fa` checks the code and then calls
-  `createUserSession`. Limits: 5 attempts per challenge, 10 per user (no IP) and 30 per IP per 15 min.
-  Anti-replay via a conditional `UPDATE` on `users.totp_last_used_step`. `account/2fa/{setup,enable,
-  disable,recovery-codes}` require `elevated`; `enable` kills the other sessions. Password reset does not
-  turn 2FA off but deletes pending login challenges; `/api/auth/reauth` is still password-only.
+  `createUserSession`. Limits: 5 attempts per challenge, 10 per user (no IP) and 30 per IP per 15 min, plus
+  a **persistent lock**: `isTwoFactorLocked` counts `TWO_FACTOR_FAILED` (reasons `invalid_code` /
+  `too_many_attempts`) in `audit_logs` over 24 h; at 20 the authenticator code is refused unchecked
+  (`429 TWO_FACTOR_LOCKED`) in `login/2fa`, `disable` and `recovery-codes`, while recovery codes still work.
+  Record those failures awaited (`recordTwoFactorFailure`), never with the after-response `recordAudit`.
+  Anti-replay via a conditional `UPDATE` on `users.totp_last_used_step`. `account/2fa/*` require `elevated`;
+  `disable` and `recovery-codes` also need `{ code }` or `{ recoveryCode }` (`requireTwoFactorProof`,
+  `src/lib/auth/twoFactorProof.ts`). `setup`/`enable` only work with `TWO_FACTOR_SETUP_ENABLED=1` (else
+  `404 FEATURE_DISABLED`; `GET /api/account/2fa` returns `setupAvailable`): turn it on only once the login
+  screen understands `twoFactorRequired`. `enable` turns 2FA on, stores the codes and kills the other
+  sessions in one transaction. Password reset and change-password delete pending login challenges; reset
+  does not turn 2FA off; `/api/auth/reauth` is still password-only. Frontend guide: `docs/guia-2fa-frontend.md`.
 - **Encrypted fields** (`src/lib/crypto/fieldCrypto.ts`): AES-256-GCM with the master key
   `FIELD_ENCRYPTION_KEY` (32 bytes base64, one per environment, never in git; losing it loses the data).
   The field name goes in as AAD (`context`), values carry the `enc:v1:` prefix, and `blindIndex` (HMAC,
-  separate derived key) allows exact-match search. The client document (`Client.document`, CPF/CNPJ) is
-  stored encrypted with `Client.documentHash` for search: write only via `documentColumns`, read only via
-  `readClientDocument`/`withReadableDocument` (`src/lib/clients/document.ts`), search only with
-  `documentSearchClause` (exact match of the normalized value; partial search no longer exists). Legacy
+  separate derived key) allows exact-match search. Every encrypted field binds its context to its owner
+  (company or user id), so a value copied to another owner's row doesn't decrypt. In production the server
+  exits on boot (`src/instrumentation.ts`, exit 1) without a valid key; `next build` doesn't need it. The
+  client document (`Client.document`, CPF/CNPJ) is stored encrypted with `Client.documentHash` for search,
+  both under `client.document:<businessId>` (`clientDocumentContext`; the same CPF in two companies hashes
+  differently): write only via `documentColumns(businessId, value)`, read only via
+  `readClientDocument`/`withReadableDocument(businessId, ...)` (`src/lib/clients/document.ts`), search only
+  with `documentSearchClause(businessId, term)` (exact match of the normalized value). Legacy
   plain-text rows are read as-is until `npm run clients:encrypt-documents` (idempotent, batched, logs no
   documents) runs; it must run on deploy right after the migration. Ciphertext that fails to decrypt
   throws on purpose (returning empty would make the next save wipe the document).
@@ -167,12 +179,15 @@ Prisma Studio: `npm run prisma:studio`.
   expire or are used, batches of 500) are deleted by `cleanupExpiredAuthDataSafely` via `after()` after
   a successful login, and, inside the `runAfterResponse` task of forgot-password, after the e-mail is
   sent (only when the account exists; never nest `after()` inside `after()`). `cleanupOldAuditLogs`
-  also deletes audit logs older than 1 year. **This code is tied to the Privacy Policy**
+  also deletes audit logs older than 1 year, and expired `login_challenges` go in the same pass (no 24 h
+  grace; a login finished through `login/2fa` also schedules it). **This code is tied to the Privacy Policy**
   (`src/content/legal/privacy.ts` states "24 horas", "lotes de até 500", "depois de cada login e de
   cada pedido de recuperação") and `tests/unit/legalPrivacyRetention.test.ts` checks the text against
   the constants. Changing any of it means changing the legal text and its version (Gabriel).
-  A Política (0.6) descreve o registro de auditoria com IP e user agent e retenção de 1 ano; mudar o
-  que `recordAudit` grava ou a retenção exige mudar o texto e a versão (o teste cobra).
+  A Política (0.6) descreve o registro de auditoria com IP e user agent e retenção de 1 ano, os
+  "5 minutos" do desafio de login (`LOGIN_CHALLENGE_TTL_MS`) e o bloqueio de "20 vezes em 24 horas"
+  (constantes do bloqueio do 2FA); mudar o que `recordAudit` grava, a retenção ou essas constantes exige
+  mudar o texto e a versão (o teste cobra).
 - All user-facing error copy in login/forgot-password is intentionally generic to avoid account
   enumeration; registration is the one place that says "e-mail already registered" (accepted
   UX/security tradeoff, see the stage-1 prompt).
