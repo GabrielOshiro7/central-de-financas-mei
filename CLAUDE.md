@@ -412,3 +412,50 @@ O repositório oficial é `GabrielOshiro7/central-de-financas-mei` (remote `orig
 - **Texto legal acoplado ao código:** o que a Política de Privacidade descreve (retenção, limpeza, dados
   coletados) tem teste que o amarra ao código (`tests/unit/legal*.test.ts`). Mudou o código? O texto e a
   versão da política mudam junto (Gabriel).
+
+### Pendências entre nós (`PENDENCIAS.md`)
+
+`PENDENCIAS.md`, na raiz, é a lista de tarefas que um deixa para o outro. Ela tem duas seções: "Para o
+Gabriel (deixadas pelo Kauã)" e "Para o Kauã (deixadas pelo Gabriel)". **Estas regras valem para o agente
+dos dois e são obrigatórias.**
+
+**Quem está trabalhando:** veja `git config user.name`. "Kaua Tatikawa" é o Kauã; "Gabriel" é o Gabriel.
+Com qualquer outro nome, pergunte.
+
+**Antes de todo push** (o agente não dá push sem este passo):
+
+1. Liste o que o outro vai precisar fazer por causa do que está sendo enviado. Para descobrir, use
+   `git log` e `git diff` contra `origin/landing-page-cfo-ia` e a tabela abaixo.
+2. Escreva isso na seção **do outro** em `PENDENCIAS.md`, no formato
+   `- [ ] (data · branch) o que fazer — por quê / como conferir`. Não esqueça as revisões pedidas, os
+   arquivos dele que você editou e o trabalho que passou para o lado dele.
+3. Apague os itens já marcados `[x]` nas duas seções.
+4. Faça o commit junto com o push. Se não houver nada para o outro, diga isso na mensagem do commit.
+
+**Depois de todo pull ou merge que traga commits do outro** (`git pull`, `git merge origin/...`, checkout
+de uma branch dele) **e no início de cada sessão**, antes de qualquer outra tarefa, mesmo que a pessoa
+tenha pedido outra coisa:
+
+1. Leia a seção da pessoa que está trabalhando em `PENDENCIAS.md`.
+2. Veja o que chegou (`git log --oneline ORIG_HEAD..HEAD`, ou o diff do merge). Acrescente à seção dela o
+   que o outro esqueceu de listar, pela tabela abaixo.
+3. Mostre as pendências abertas e **peça para fazê-las primeiro**. Os passos de ambiente (instalar,
+   migrar, variáveis, scripts) o agente executa depois de um "ok". Revisões e decisões são da pessoa.
+   Se ela decidir adiar, o item continua aberto e volta a aparecer na próxima sessão.
+4. Ao concluir cada item, marque `[x] (feito em <data>)`.
+
+Cada um escreve só na seção do outro. Na sua própria seção, só marca o que concluiu. Assim o merge do
+arquivo não dá conflito.
+
+**Tabela de detecção** (o que mudou → a tarefa do outro):
+
+| Mudou | Tarefa |
+|---|---|
+| Arquivo novo em `prisma/migrations/` | `npx prisma migrate dev` e `npm run test:db:prepare` |
+| `package.json` ou `package-lock.json` | `npm install` |
+| Variável nova no `.env.example` ou no `.env.test.example` | Acrescentá-la no `.env` e no `.env.test` |
+| Script que o `CLAUDE.md` ou o `docs/checklist-deploy.md` mandam rodar uma vez (ex.: `clients:encrypt-documents`) | Rodar |
+| `src/content/legal/**` | Revisar o texto (com o advogado, se houver marcador novo) |
+| Arquivo da área do outro (ver "Fronteira backend × frontend"), inclusive os testes dele | Revisar |
+| Contrato: DTO, schema Zod, tipo de resposta, rota nova | Ajustar o lado de quem consome |
+| `docs/guia-*.md` novo ou alterado | Ler e executar o que pede |
