@@ -325,12 +325,14 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
 
   it("e-mail que não existe: a resposta é a mesma, nenhum link é criado e a limpeza não roda", async () => {
     const spy = vi.spyOn(prisma.session, "findMany");
-    const before = await prisma.passwordResetToken.count();
+    // Espiao em vez de contar a tabela inteira: outros arquivos de teste criam links em paralelo no mesmo
+    // banco, e a contagem global oscilava. O espiao so ve este processo e prova que nada foi criado.
+    const createToken = vi.spyOn(prisma.passwordResetToken, "create");
     const res = await postForgot(forgotRequest(`nao-existe-${Date.now()}@example.com`));
     expect(res.status).toBe(200);
     expect(afterQueue.tasks).toHaveLength(1); // a tarefa existe sempre: o tempo nao revela se ha conta
     await runAfterTasks();
-    expect(await prisma.passwordResetToken.count()).toBe(before);
+    expect(createToken).not.toHaveBeenCalled();
     expect(spy).not.toHaveBeenCalled();
   });
 });
