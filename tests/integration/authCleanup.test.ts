@@ -80,6 +80,7 @@ async function drain() {
 afterEach(() => vi.restoreAllMocks());
 
 afterAll(async () => {
+  await prisma.loginChallenge.deleteMany({ where: { userId: { in: createdUserIds } } });
   await prisma.session.deleteMany({ where: { userId: { in: createdUserIds } } });
   await prisma.passwordResetToken.deleteMany({ where: { userId: { in: createdUserIds } } });
   await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
@@ -152,6 +153,43 @@ describe("cleanupExpiredAuthData: o que apaga e o que mantém", () => {
   });
 });
 
+async function addChallenge(userId: string, expiresAt: Date) {
+  const row = await prisma.loginChallenge.create({ data: { userId, tokenHash: id(), expiresAt } });
+  return row.id;
+}
+async function challengesLeft(ids: string[]) {
+  return new Set((await prisma.loginChallenge.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((c) => c.id));
+}
+
+describe("cleanupExpiredAuthData: desafios do login em duas etapas (login_challenges)", () => {
+  it("apaga os vencidos (de qualquer usuário) e mantém os que ainda valem", async () => {
+    const [a, b] = [await newUser(), await newUser()];
+    const expired = [await addChallenge(a.id, ago(1 * MIN)), await addChallenge(b.id, ago(2 * H)), await addChallenge(b.id, ago(10 * 24 * H))];
+    const valid = [await addChallenge(a.id, ahead(4 * MIN)), await addChallenge(b.id, ahead(30 * 1000))];
+
+    // Limpeza global em paralelo com outros arquivos: repete ate os vencidos daqui sairem (lote de 500).
+    for (let round = 0; round < 20 && (await challengesLeft(expired)).size > 0; round += 1) await cleanupExpiredAuthData();
+    expect(await challengesLeft(expired)).toEqual(new Set());
+    expect(await challengesLeft(valid)).toEqual(new Set(valid));
+  });
+
+  it("respeita o lote: com batchSize 2 e 5 vencidos, o primeiro disparo apaga no máximo 2 desses desafios", async () => {
+    const user = await newUser();
+    const expired = await Promise.all(Array.from({ length: 5 }, () => addChallenge(user.id, ago(1 * H))));
+    const result = await cleanupExpiredAuthData(new Date(), 2);
+    expect(result.loginChallenges).toBeLessThanOrEqual(2);
+    for (let round = 0; round < 50 && (await challengesLeft(expired)).size > 0; round += 1) await cleanupExpiredAuthData(new Date(), 2);
+    expect(await challengesLeft(expired)).toEqual(new Set());
+  });
+
+  it("cleanupExpiredAuthDataSafely também limpa os desafios vencidos", async () => {
+    const user = await newUser();
+    const expired = [await addChallenge(user.id, ago(3 * MIN))];
+    for (let round = 0; round < 20 && (await challengesLeft(expired)).size > 0; round += 1) await cleanupExpiredAuthDataSafely();
+    expect(await challengesLeft(expired)).toEqual(new Set());
+  });
+});
+
 describe("cleanupExpiredAuthData: lote", () => {
   it("o limite padrão do lote é 500", () => {
     expect(CLEANUP_BATCH_SIZE).toBe(500);
@@ -170,7 +208,7 @@ describe("cleanupExpiredAuthData: lote", () => {
     // A contagem devolvida e o total apagado no banco inteiro: {3, 3} prova que o disparo parou no lote
     // (havia 7+ apagaveis). Nao conferimos quantos DAQUI sobraram: a limpeza de outro arquivo rodando
     // em paralelo pode te-los apagado antes.
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 3, resetTokens: 3 });
+    expect(await cleanupExpiredAuthData(new Date(), 3)).toMatchObject({ sessions: 3, resetTokens: 3 });
 
     for (let round = 0; round < 50; round += 1) {
       if ((await sessionsLeft(sessions)).size === 0 && (await tokensLeft(tokens)).size === 0) break;

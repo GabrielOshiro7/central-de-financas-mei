@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiRoute } from "@/lib/api/route";
 import { rateLimit } from "@/lib/auth/rateLimit";
-import { invalidateOtherSessions } from "@/lib/auth/session";
-import { enableTwoFactor } from "@/lib/auth/twoFactor";
+import { enableTwoFactor, isTwoFactorSetupEnabled } from "@/lib/auth/twoFactor";
+import { featureDisabledResponse, recordTwoFactorFailure } from "@/lib/auth/twoFactorProof";
 import {
   enableTwoFactorSchema,
   type TwoFactorErrorCode,
@@ -16,8 +16,12 @@ const ENABLE_LIMIT = { max: 10, windowMs: 15 * 60 * 1000 };
 
 // Confirma a configuracao com um codigo do app, liga o 2FA e devolve os 10 codigos de recuperacao
 // (a unica vez em que aparecem). Derruba as outras sessoes da conta: quem estava logado so com a
-// senha em outro lugar precisa entrar de novo, agora com o codigo. A sessao atual continua.
+// senha em outro lugar precisa entrar de novo, agora com o codigo. A sessao atual continua. Ligar,
+// gravar os codigos e derrubar as outras sessoes e UMA transacao (enableTwoFactor).
+// Desligada (404 FEATURE_DISABLED) enquanto TWO_FACTOR_SETUP_ENABLED nao for "1".
 export const POST = apiRoute({ limit: "write", business: "none", elevated: true }, async (request, _context, { user, sessionId }) => {
+  if (!isTwoFactorSetupEnabled()) return featureDisabledResponse();
+
   const body = await request.json().catch(() => null);
   const parsed = enableTwoFactorSchema.safeParse(body);
   if (!parsed.success) {
@@ -31,10 +35,10 @@ export const POST = apiRoute({ limit: "write", business: "none", elevated: true 
     );
   }
 
-  const result = await enableTwoFactor(user.id, parsed.data.code);
+  const result = await enableTwoFactor(user.id, parsed.data.code, sessionId);
   if (!result.ok) {
     if (result.reason === "invalid_code") {
-      recordAudit({ action: "TWO_FACTOR_FAILED", userId: user.id, request, metadata: { reason: "invalid_code", step: "enable" } });
+      await recordTwoFactorFailure({ userId: user.id, request, reason: "invalid_code", method: "totp", step: "enable" });
       return NextResponse.json(
         { error: "Código inválido. Confira o app e tente de novo.", code: "INVALID_CODE" satisfies TwoFactorErrorCode },
         { status: 400 }
@@ -52,7 +56,6 @@ export const POST = apiRoute({ limit: "write", business: "none", elevated: true 
     );
   }
 
-  await invalidateOtherSessions(user.id, sessionId);
   recordAudit({ action: "TWO_FACTOR_ENABLED", userId: user.id, request });
   const response: TwoFactorRecoveryCodesResponse = { recoveryCodes: result.recoveryCodes };
   return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });

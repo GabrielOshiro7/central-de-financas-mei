@@ -11,17 +11,44 @@ import type { TwoFactorStatusResponse } from "@/lib/auth/twoFactorTypes";
 // Por isso da para testar tudo contra o banco sem cookies() nem request scope.
 //
 // Desenho:
-// - Segredo TOTP em users.totp_secret, CIFRADO (AES-256-GCM, contexto "user.totpSecret"). Durante a
-//   configuracao fica em totp_pending_secret (contexto proprio: um valor copiado de uma coluna para a
-//   outra nao decifra) e so vira o segredo de verdade quando o usuario prova que o app o le.
+// - Segredo TOTP em users.totp_secret, CIFRADO (AES-256-GCM, contexto "user.totpSecret:<userId>").
+//   Durante a configuracao fica em totp_pending_secret (contexto proprio: um valor copiado de uma
+//   coluna para a outra nao decifra) e so vira o segredo de verdade quando o usuario prova que o app
+//   o le. O id do usuario entra no contexto: um segredo copiado para a linha de OUTRO usuario tambem
+//   nao decifra.
 // - Login: senha certa + 2FA ligado => NAO ha sessao; nasce um desafio (login_challenges) cujo token
 //   aleatorio vai num cookie httpOnly e cujo SHA-256 vai no banco. Vale 5 min e 5 tentativas.
 // - Anti-replay: users.totp_last_used_step guarda o ultimo passo de 30 s aceito; um codigo so vale
 //   para um passo maior, gravado por UPDATE condicional (dois pedidos simultaneos com o mesmo codigo:
 //   so um passa).
+// - Bloqueio por forca bruta do codigo do app: alem dos limites em memoria das rotas (que zeram a cada
+//   deploy e multiplicam por instancia), as falhas ficam em audit_logs e a contagem das ultimas 24 h
+//   trava a conferencia do codigo do app (nao a dos codigos de recuperacao). Ver isTwoFactorLocked.
 
 export const TOTP_SECRET_CONTEXT = "user.totpSecret";
 export const TOTP_PENDING_SECRET_CONTEXT = "user.totpPendingSecret";
+
+// O contexto da cifra inclui o usuario dono do segredo (ver o comentario acima).
+export const totpSecretContext = (userId: string) => `${TOTP_SECRET_CONTEXT}:${userId}`;
+export const totpPendingSecretContext = (userId: string) => `${TOTP_PENDING_SECRET_CONTEXT}:${userId}`;
+
+// Bloqueio persistente: com TWO_FACTOR_LOCK_THRESHOLD falhas de codigo (TWO_FACTOR_FAILED com motivo
+// em COUNTED_FAILURE_REASONS) nas ultimas 24 h, o codigo do APP deixa de ser conferido, mesmo que
+// certo; o codigo de RECUPERACAO continua aceito (80 bits: forca bruta inviavel, e e por onde o dono
+// legitimo entra). 20 deixa folga para erros de digitacao de quem acerta no fim e ainda limita um
+// atacante a ~20 palpites por dia contra 1 em 1 milhao a cada palpite (3 passos validos = 3 em 1
+// milhao). Recusas por bloqueio ou por limite em memoria NAO entram na conta (senao o bloqueio se
+// prorrogaria sozinho enquanto o atacante insistisse). Politica de Privacidade, item 2.5, descreve isto.
+export const TWO_FACTOR_LOCK_THRESHOLD = 20;
+export const TWO_FACTOR_LOCK_WINDOW_MS = 24 * 60 * 60 * 1000;
+const COUNTED_FAILURE_REASONS = ["invalid_code", "too_many_attempts"] as const;
+
+// A configuracao (setup/enable) so existe com TWO_FACTOR_SETUP_ENABLED=1: enquanto nao houver tela de
+// login que entenda twoFactorRequired, ligar o 2FA por chamada direta a API trancaria a pessoa fora.
+// Login em duas etapas, disable e recovery-codes funcionam sempre (quem ja ligou precisa de saida).
+export function isTwoFactorSetupEnabled(): boolean {
+  return process.env.TWO_FACTOR_SETUP_ENABLED === "1";
+}
 
 export const LOGIN_CHALLENGE_COOKIE = "login_2fa";
 export const LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -63,8 +90,8 @@ export function readLoginChallengeToken(request: Request): string | null {
 }
 
 // Cria o desafio e devolve o token CRU (so vai para o cookie). Apaga os desafios anteriores do
-// usuario (um por vez) e, de carona, os de qualquer usuario que ja venceram: a tabela se limpa
-// sozinha, sem mexer em cleanup.ts (que a Politica de Privacidade descreve).
+// usuario (um por vez) e, de carona, os de qualquer usuario que ja venceram. A limpeza preguicosa de
+// src/lib/auth/cleanup.ts tambem remove os vencidos (a Politica de Privacidade descreve as duas).
 export async function createLoginChallenge(userId: string, rememberMe: boolean, now: Date = new Date()) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + LOGIN_CHALLENGE_TTL_MS);
@@ -122,9 +149,9 @@ export async function completeLoginChallenge(
   if (input.recoveryCode !== undefined) {
     if (await consumeRecoveryCode(user.id, input.recoveryCode, now)) method = "recovery";
   } else if (input.code !== undefined) {
-    const secret = decryptField(user.totpSecret, TOTP_SECRET_CONTEXT);
-    const verification = verifyTotpCode({ secret, code: input.code, nowMs: now.getTime(), lastUsedStep: user.totpLastUsedStep });
-    if (verification.ok && (await claimTotpStep(user.id, verification.step))) method = "totp";
+    if (await checkTotp({ id: user.id, totpSecret: user.totpSecret, totpLastUsedStep: user.totpLastUsedStep }, input.code, now)) {
+      method = "totp";
+    }
   }
 
   if (method) {
@@ -137,6 +164,63 @@ export async function completeLoginChallenge(
     return { ok: false, reason: "too_many_attempts", userId: user.id };
   }
   return { ok: false, reason: "invalid_code", userId: user.id };
+}
+
+// Confere o codigo do app contra o segredo do usuario e, se bater num passo novo, o consome (anti-replay).
+async function checkTotp(
+  user: { id: string; totpSecret: string; totpLastUsedStep: number | null },
+  code: string,
+  now: Date
+): Promise<boolean> {
+  const secret = decryptField(user.totpSecret, totpSecretContext(user.id));
+  const verification = verifyTotpCode({ secret, code, nowMs: now.getTime(), lastUsedStep: user.totpLastUsedStep });
+  return verification.ok && (await claimTotpStep(user.id, verification.step));
+}
+
+// true quando o usuario acumulou falhas de codigo demais nas ultimas 24 h (ver TWO_FACTOR_LOCK_THRESHOLD).
+// Conta em audit_logs (persistente: sobrevive a deploy e vale para todas as instancias); por isso a
+// falha tem de ser gravada AGUARDADA (recordTwoFactorFailure), nao depois da resposta. Usa o indice
+// (user_id, action, created_at).
+export async function isTwoFactorLocked(userId: string, now: Date = new Date()): Promise<boolean> {
+  const failures = await prisma.auditLog.count({
+    where: {
+      userId,
+      action: "TWO_FACTOR_FAILED",
+      createdAt: { gte: new Date(now.getTime() - TWO_FACTOR_LOCK_WINDOW_MS) },
+      OR: COUNTED_FAILURE_REASONS.map((reason) => ({ metadata: { path: ["reason"], equals: reason } })),
+    },
+  });
+  return failures >= TWO_FACTOR_LOCK_THRESHOLD;
+}
+
+export type TwoFactorProofResult =
+  | { ok: true; method: "totp" | "recovery" }
+  | { ok: false; reason: "not_enabled" | "locked" | "invalid_code" };
+
+// Prova de posse do autenticador para acoes sensiveis de quem ja esta logado (desligar o 2FA, gerar
+// codigos novos): o codigo do app (com anti-replay) OU um codigo de recuperacao (consumido). Com o
+// bloqueio ativo, o codigo do app nem e conferido; o de recuperacao continua valendo.
+export async function verifyTwoFactorProof(
+  userId: string,
+  input: { code?: string; recoveryCode?: string },
+  now: Date = new Date()
+): Promise<TwoFactorProofResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, twoFactorEnabledAt: true, totpSecret: true, totpLastUsedStep: true },
+  });
+  if (!user || !user.twoFactorEnabledAt || !user.totpSecret) return { ok: false, reason: "not_enabled" };
+
+  if (input.recoveryCode !== undefined) {
+    return (await consumeRecoveryCode(user.id, input.recoveryCode, now))
+      ? { ok: true, method: "recovery" }
+      : { ok: false, reason: "invalid_code" };
+  }
+  if (input.code === undefined) return { ok: false, reason: "invalid_code" };
+  if (await isTwoFactorLocked(user.id, now)) return { ok: false, reason: "locked" };
+  return (await checkTotp({ ...user, totpSecret: user.totpSecret }, input.code, now))
+    ? { ok: true, method: "totp" }
+    : { ok: false, reason: "invalid_code" };
 }
 
 // Grava o passo aceito so se ele for maior que o ultimo: UPDATE condicional = anti-replay atomico.
@@ -175,6 +259,7 @@ export async function getTwoFactorStatus(userId: string): Promise<TwoFactorStatu
     enabledAt: user?.twoFactorEnabledAt?.toISOString() ?? null,
     setupPending: !enabled && !!user?.totpPendingSecret,
     recoveryCodesRemaining,
+    setupAvailable: isTwoFactorSetupEnabled(),
   };
 }
 
@@ -188,7 +273,7 @@ export async function startTwoFactorSetup(user: { id: string; email: string }): 
   const secret = generateTotpSecret();
   const result = await prisma.user.updateMany({
     where: { id: user.id, twoFactorEnabledAt: null },
-    data: { totpPendingSecret: encryptField(secret, TOTP_PENDING_SECRET_CONTEXT) },
+    data: { totpPendingSecret: encryptField(secret, totpPendingSecretContext(user.id)) },
   });
   if (result.count !== 1) return { ok: false, reason: "already_enabled" };
   return { ok: true, secret, otpauthUri: buildOtpauthUri({ email: user.email, secret }) };
@@ -200,8 +285,15 @@ export type EnableResult =
 
 // Confirma a configuracao: o codigo tem de bater com o segredo pendente. Liga o 2FA, grava o passo
 // usado (o mesmo codigo nao serve para logar logo em seguida) e cria os 10 codigos de recuperacao,
-// tudo numa transacao. O UPDATE e condicional ao pendente lido: duas confirmacoes simultaneas, so uma liga.
-export async function enableTwoFactor(userId: string, code: string, now: Date = new Date()): Promise<EnableResult> {
+// tudo numa transacao, junto com a queda das OUTRAS sessoes da conta (a de `keepSessionId` continua):
+// ou acontece tudo ou nada (nao fica 2FA ligado com sessoes antigas vivas, nem o contrario). O UPDATE
+// e condicional ao pendente lido: duas confirmacoes simultaneas, so uma liga.
+export async function enableTwoFactor(
+  userId: string,
+  code: string,
+  keepSessionId: string,
+  now: Date = new Date()
+): Promise<EnableResult> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { twoFactorEnabledAt: true, totpPendingSecret: true },
@@ -210,7 +302,7 @@ export async function enableTwoFactor(userId: string, code: string, now: Date = 
   if (user.twoFactorEnabledAt) return { ok: false, reason: "already_enabled" };
   if (!user.totpPendingSecret) return { ok: false, reason: "setup_not_started" };
 
-  const secret = decryptField(user.totpPendingSecret, TOTP_PENDING_SECRET_CONTEXT);
+  const secret = decryptField(user.totpPendingSecret, totpPendingSecretContext(userId));
   const verification = verifyTotpCode({ secret, code, nowMs: now.getTime(), lastUsedStep: null });
   if (!verification.ok) return { ok: false, reason: "invalid_code" };
 
@@ -220,7 +312,7 @@ export async function enableTwoFactor(userId: string, code: string, now: Date = 
       where: { id: userId, twoFactorEnabledAt: null, totpPendingSecret: user.totpPendingSecret },
       data: {
         twoFactorEnabledAt: now,
-        totpSecret: encryptField(secret, TOTP_SECRET_CONTEXT),
+        totpSecret: encryptField(secret, totpSecretContext(userId)),
         totpPendingSecret: null,
         totpLastUsedStep: verification.step,
       },
@@ -228,6 +320,7 @@ export async function enableTwoFactor(userId: string, code: string, now: Date = 
     if (updated.count !== 1) return false;
     await tx.recoveryCode.deleteMany({ where: { userId } });
     await tx.recoveryCode.createMany({ data: hashes.map((codeHash) => ({ userId, codeHash })) });
+    await tx.session.deleteMany({ where: { userId, id: { not: keepSessionId } } });
     return true;
   });
   if (!enabled) return { ok: false, reason: "already_enabled" };
