@@ -47,10 +47,15 @@ export async function POST(request: Request) {
 
   const passwordHash = await hashPassword(parsed.data.newPassword);
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash },
-  });
+  // A senha nova e o desafio de login em duas etapas aberto com a senha ANTIGA saem juntos (como no
+  // reset-password): quem so tinha a senha velha nao conclui o login com um codigo depois da troca.
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    }),
+    prisma.loginChallenge.deleteMany({ where: { userId: user.id } }),
+  ]);
 
   await invalidateOtherSessions(user.id, current.sessionId);
   recordAudit({ action: "PASSWORD_CHANGED", userId: user.id, request });

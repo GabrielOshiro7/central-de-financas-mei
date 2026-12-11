@@ -136,3 +136,52 @@ describe("Política de Privacidade: registro de segurança (auditoria) com IP e 
     expect(change?.summary.join(" ")).toMatch(/user agent/);
   });
 });
+
+// Verificação em duas etapas (2FA): o desafio do login dura 5 minutos e some pela limpeza preguiçosa;
+// o bloqueio por força bruta conta falhas no registro de segurança. O texto (itens 2.5 e 6) tem de
+// bater com as constantes e com o código.
+describe("Política de Privacidade: 2FA (desafio de login e bloqueio por tentativas)", () => {
+  const text = legalDocumentStrings(PRIVACY_POLICY).join("\n");
+
+  it("os 5 minutos do texto são o LOGIN_CHALLENGE_TTL_MS", () => {
+    const minutes = constant("src/lib/auth/twoFactor.ts", "LOGIN_CHALLENGE_TTL_MS") / 60000;
+    expect(minutes).toBe(5);
+    expect(text).toMatch(new RegExp(`a escolha de manter a sessão\\) valem por ${minutes} minutos e, depois de vencidos, são apagados`));
+    expect(text).toContain(`valem ${minutes} minutos e, vencidos, também são apagados por essa limpeza`);
+    // O cookie do desafio vive o mesmo tempo (derivado da mesma constante).
+    expect(read("src/lib/auth/twoFactor.ts")).toContain("maxAge: LOGIN_CHALLENGE_TTL_MS / 1000");
+  });
+
+  it("a limpeza apaga os desafios vencidos e roda no login concluído pelo código (after)", () => {
+    const cleanup = read("src/lib/auth/cleanup.ts");
+    expect(cleanup).toMatch(/prisma\.loginChallenge\.deleteMany/);
+    expect(cleanup).toMatch(/challengeWhere = \{ expiresAt: \{ lt: now \} \}/);
+    // Mesmo lote das sessões e dos links (o texto fala em "lotes de até 500 registros de cada tipo").
+    expect(cleanup).toMatch(/prisma\.loginChallenge\.findMany\(\{ where: challengeWhere, select: \{ id: true \}, take: batchSize \}\)/);
+    const second = read("src/app/api/auth/login/2fa/route.ts");
+    expect(second).toContain("after(() => cleanupExpiredAuthDataSafely())");
+    expect(second).toMatch(/import \{[^}]*\bafter\b[^}]*\} from "next\/server"/);
+    // O texto diz que o login concluído com o código também dispara a limpeza.
+    expect(text).toContain("o login concluído com o código também a dispara");
+  });
+
+  it("o texto cita o bloqueio com os mesmos números das constantes", () => {
+    const threshold = constant("src/lib/auth/twoFactor.ts", "TWO_FACTOR_LOCK_THRESHOLD");
+    const hours = constant("src/lib/auth/twoFactor.ts", "TWO_FACTOR_LOCK_WINDOW_MS") / 3600000;
+    expect([threshold, hours]).toEqual([20, 24]);
+    expect(text).toContain(`digitado errado ${threshold} vezes em ${hours} horas`);
+    expect(text).toContain(`erros nas últimas ${hours} horas`);
+    expect(text).toContain("os códigos de recuperação continuam valendo durante o bloqueio");
+  });
+
+  it("o bloqueio ainda poupa os códigos de recuperação (se isso mudar, o texto muda)", () => {
+    const second = read("src/app/api/auth/login/2fa/route.ts");
+    expect(second).toMatch(/method === "totp" && \(await isTwoFactorLocked\(/);
+  });
+
+  it("a entrada 0.6 de mudanças cita o bloqueio e a limpeza dos desafios", () => {
+    const summary = PRIVACY_CHANGES.find((c) => c.version === "0.6")?.summary.join(" ") ?? "";
+    expect(summary).toMatch(/20 códigos errados em 24 horas/);
+    expect(summary).toMatch(/5 minutos/);
+  });
+});

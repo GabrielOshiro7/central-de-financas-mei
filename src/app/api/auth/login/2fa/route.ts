@@ -7,11 +7,13 @@ import { loginSuccessResponse } from "@/lib/auth/loginResponse";
 import {
   LOGIN_CHALLENGE_COOKIE,
   completeLoginChallenge,
+  isTwoFactorLocked,
   loginChallengeCookieOptions,
   peekLoginChallenge,
   readLoginChallengeToken,
 } from "@/lib/auth/twoFactor";
 import { loginTwoFactorSchema, type TwoFactorErrorCode } from "@/lib/auth/twoFactorTypes";
+import { recordTwoFactorFailure } from "@/lib/auth/twoFactorProof";
 import { recordAudit } from "@/lib/audit/record";
 import { getClientIp } from "@/lib/http";
 
@@ -24,6 +26,11 @@ import { getClientIp } from "@/lib/http";
 //   o atacante, de posse da senha, abra um desafio novo a cada 5 tentativas.
 // - por IP: 30 a cada 15 min, contra quem testa muitos desafios a partir do mesmo lugar.
 // - por desafio: 5 tentativas, depois ele e apagado (MAX_CHALLENGE_ATTEMPTS).
+// - por usuario, PERSISTENTE: 20 falhas de codigo nas ultimas 24 h (contadas em audit_logs) travam a
+//   conferencia do codigo do app (429 TWO_FACTOR_LOCKED, sem gastar o codigo nem a tentativa do
+//   desafio). O codigo de recuperacao continua aceito. Os limites em memoria acima zeram a cada
+//   deploy e se multiplicam por instancia; este nao. A falha e gravada AGUARDADA para a proxima
+//   tentativa ja enxerga-la.
 const WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_USER = { max: 10, windowMs: WINDOW_MS };
 const RATE_LIMIT_IP = { max: 30, windowMs: WINDOW_MS };
@@ -33,6 +40,7 @@ const MESSAGES = {
   TOO_MANY_ATTEMPTS: "Muitas tentativas incorretas. Entre de novo com e-mail e senha.",
   CHALLENGE_EXPIRED: "Sua tentativa de entrada expirou. Entre de novo com e-mail e senha.",
   RATE_LIMITED: "Muitas tentativas. Tente novamente em alguns minutos.",
+  TWO_FACTOR_LOCKED: "Muitas tentativas incorretas com o código do aplicativo. Use um código de recuperação ou tente novamente mais tarde.",
 } satisfies Partial<Record<TwoFactorErrorCode, string>>;
 
 function clearChallengeCookie(response: NextResponse): NextResponse {
@@ -68,9 +76,15 @@ export async function POST(request: Request) {
     return errorResponse("RATE_LIMITED", 429);
   }
 
+  // Bloqueio persistente: so vale para o codigo do app (o de recuperacao tem 80 bits e e a saida do dono).
+  if (method === "totp" && (await isTwoFactorLocked(challenge.userId))) {
+    recordAudit({ action: "TWO_FACTOR_FAILED", userId: challenge.userId, request, metadata: { reason: "locked", method } });
+    return errorResponse("TWO_FACTOR_LOCKED", 429);
+  }
+
   const result = await completeLoginChallenge(token, parsed.data);
   if (!result.ok) {
-    recordAudit({ action: "TWO_FACTOR_FAILED", userId: challenge.userId, request, metadata: { reason: result.reason, method } });
+    await recordTwoFactorFailure({ userId: challenge.userId, request, reason: result.reason, method });
     if (result.reason === "invalid_code") return errorResponse("INVALID_CODE", 401);
     if (result.reason === "too_many_attempts") return errorResponse("TOO_MANY_ATTEMPTS", 401, { clearCookie: true });
     return errorResponse("CHALLENGE_EXPIRED", 401, { clearCookie: true });
