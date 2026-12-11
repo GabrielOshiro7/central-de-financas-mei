@@ -2,6 +2,7 @@ import { Prisma, type SaleStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { dateKeyToDbDate, dbDateToKey, type DateKey } from "@/lib/time/zoned";
 import { assertClientBelongsToBusiness } from "@/lib/clients/mutations";
+import { assertProductsBelongToBusiness } from "@/lib/products/mutations";
 import { assertCategoryMatches } from "@/lib/finance/mutations";
 import { calculateSaleTotals, type SaleDiscountInput, type SaleItemInput } from "@/lib/sales/calculations";
 
@@ -211,6 +212,16 @@ export async function createSale(
   const categoryError = await assertCategoryMatches(businessId, input.categoryId, "REVENUE", db);
   if (categoryError) return { ok: false, error: categoryError };
 
+  const productError = await assertProductsBelongToBusiness(businessId, input.items.map((i) => i.productId), db);
+  if (productError) return { ok: false, error: productError };
+
+  // Rastro do agendamento: so a conclusao DAY o envia (nenhuma rota aceita), mas a venda nao pode apontar para o
+  // agendamento de outra empresa mesmo se um chamador novo errar.
+  if (input.appointmentId) {
+    const appointmentCount = await db.appointment.count({ where: { id: input.appointmentId, businessId } });
+    if (appointmentCount === 0) return { ok: false, error: "Agendamento não encontrado." };
+  }
+
   const totals = calculateSaleTotals(input.items, input.discount);
   if (totals.total.isNegative()) {
     return { ok: false, error: "O desconto não pode ser maior que o subtotal." };
@@ -311,6 +322,9 @@ export async function updateSale(businessId: string, id: string, input: SaleUpda
 
   const categoryError = await assertCategoryMatches(businessId, input.categoryId, "REVENUE");
   if (categoryError) return { ok: false, error: categoryError };
+
+  const productError = await assertProductsBelongToBusiness(businessId, input.items.map((i) => i.productId));
+  if (productError) return { ok: false, error: productError };
 
   const totals = calculateSaleTotals(input.items, input.discount);
   if (totals.total.isNegative()) {

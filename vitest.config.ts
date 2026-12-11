@@ -13,7 +13,8 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     // Um processo por fuso (UTC/New York/Tokyo) para os testes de idempotencia dos recorrentes,
     // subido uma vez antes dos arquivos de teste.
-    globalSetup: ["./tests/globalSetup/timeZoneWorkers.ts"],
+    // O primeiro confere a FIELD_ENCRYPTION_KEY (uma mensagem so, em vez de dezenas de testes falhando).
+    globalSetup: ["./tests/globalSetup/fieldEncryptionKey.ts", "./tests/globalSetup/timeZoneWorkers.ts"],
     include: [
       "tests/unit/**/*.test.ts",
       "tests/unit/**/*.test.tsx",

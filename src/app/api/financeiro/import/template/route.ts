@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { generateCsvTemplate, generateXlsxTemplate } from "@/lib/finance/templates";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
-export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
+// `business: "none"`: o modelo e um arquivo estatico, nao depende da empresa (a rota nunca a
+// carregou); assim o comportamento de antes e mantido (so exige login e reaceite legal).
+export const GET = apiRoute({ limit: "read", business: "none" }, async (request) => {
   const format = new URL(request.url).searchParams.get("format");
 
   if (format === "csv") {
@@ -33,4 +27,4 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({ error: "Formato inválido. Use csv ou xlsx." }, { status: 400 });
-}
+});

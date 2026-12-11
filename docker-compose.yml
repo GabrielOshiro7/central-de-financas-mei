@@ -6,8 +6,11 @@ services:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app_dev_password
       POSTGRES_DB: app_db
+    # So localhost: sem o prefixo 127.0.0.1 o Docker publica a porta em todas
+    # as interfaces e qualquer maquina da mesma rede (Wi-Fi) alcanca o banco
+    # com a senha de desenvolvimento abaixo.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:

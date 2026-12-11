@@ -8,7 +8,13 @@ import { PATCH as patchBusiness } from "@/app/api/business/route";
 // faturamento medio nao sao usados por nenhuma funcao do sistema, entao sao OPCIONAIS (podem ser
 // pulados). Nome e moeda continuam obrigatorios. Pular nunca apaga uma resposta que ja existia.
 const session = vi.hoisted(() => ({ user: null as null | { id: string; name: string; email: string; themePreference: null } }));
-vi.mock("@/lib/auth/cookies", () => ({ getCurrentUser: async () => session.user }));
+// getCurrentUserWithSession: o PATCH /api/business exige reautenticacao recente (step-up); aqui a sessao
+// simulada ja esta elevada. A recusa sem elevacao tem teste proprio.
+vi.mock("@/lib/auth/cookies", () => ({
+  getCurrentUser: async () => session.user,
+  getCurrentUserWithSession: async () =>
+    session.user ? { user: session.user, sessionId: "teste", elevatedUntil: new Date(Date.now() + 5 * 60 * 1000) } : null,
+}));
 
 const createdUserIds: string[] = [];
 
@@ -22,7 +28,7 @@ async function newUser() {
 }
 
 const post = (route: typeof postAnswer, body: unknown) =>
-  route(new Request("http://test/api/onboarding/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+  route(new Request("http://test/api/onboarding/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), {});
 const business = (userId: string) => prisma.business.findUniqueOrThrow({ where: { userId } });
 
 afterAll(async () => {
@@ -127,7 +133,7 @@ describe("faturamento médio opcional e conclusão só com nome + moeda", () => 
   it("concluir o onboarding só com nome + moeda (tudo o mais pulado) funciona", async () => {
     const user = await upToStep6();
     await post(postAnswer, { step: 6, data: { currency: "BRL" } });
-    const res = await postComplete();
+    const res = await postComplete(new Request("http://test/api/onboarding/complete", { method: "POST" }), {});
     expect(res.status).toBe(200);
     const b = await business(user.id);
     expect(b.onboardingCompleted).toBe(true);
@@ -137,7 +143,7 @@ describe("faturamento médio opcional e conclusão só com nome + moeda", () => 
   it("sem nome, não conclui", async () => {
     await newUser();
     await post(postAnswer, { step: 1, skip: true });
-    const res = await postComplete();
+    const res = await postComplete(new Request("http://test/api/onboarding/complete", { method: "POST" }), {});
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Informe o nome da empresa e a moeda antes de continuar.");
   });
@@ -145,7 +151,7 @@ describe("faturamento médio opcional e conclusão só com nome + moeda", () => 
 
 describe("edição em Configurações: os mesmos campos são opcionais", () => {
   const patch = (body: unknown) =>
-    patchBusiness(new Request("http://test/api/business", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    patchBusiness(new Request("http://test/api/business", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), {});
 
   async function onboarded() {
     const user = await newUser();

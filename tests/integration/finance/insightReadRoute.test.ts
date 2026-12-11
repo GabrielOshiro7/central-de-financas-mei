@@ -17,7 +17,7 @@ const businessIds: string[] = [];
 async function newBusiness(name: string) {
   const [revenue] = await Promise.all([prisma.category.findFirstOrThrow({ where: { businessId: null, type: "REVENUE" } })]);
   const user = await prisma.user.create({ data: { name, email: `${name}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" } });
-  const business = await prisma.business.create({ data: { userId: user.id, name, currency: "BRL", timezone: TZ } });
+  const business = await prisma.business.create({ data: { userId: user.id, name, currency: "BRL", timezone: TZ, onboardingCompleted: true } });
   userIds.push(user.id);
   businessIds.push(business.id);
   await prisma.financialEntry.createMany({
@@ -31,7 +31,7 @@ async function newBusiness(name: string) {
 }
 
 const put = (body: unknown) =>
-  putRead(new Request("http://test/api/insights/read", { method: "PUT", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }));
+  putRead(new Request("http://test/api/insights/read", { method: "PUT", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }), {});
 const as = (user: { id: string; name: string; email: string } | null) => {
   session.user = user && { id: user.id, name: user.name, email: user.email };
 };

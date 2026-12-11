@@ -77,7 +77,8 @@ test.describe("páginas legais (públicas, rascunho)", () => {
     const { context, page } = await freshPage(browser);
     await gotoHydrated(page, "/privacidade");
     await expect(page.getByText("[PREENCHER: e-mail de contato de privacidade]")).toBeVisible();
-    await expect(page.getByText(/\[VERIFICAR COM ADVOGADO:[^\]]*LGPD/)).toBeVisible();
+    // .first(): desde a Politica 0.6 ha mais de uma nota sobre a LGPD (a do registro de seguranca tambem cita).
+    await expect(page.getByText(/\[VERIFICAR COM ADVOGADO:[^\]]*LGPD/).first()).toBeVisible();
     await gotoHydrated(page, "/termos");
     await expect(page.getByText(/\[PREENCHER: lei aplicável/)).toBeVisible();
     await expect(page.getByText(/\[PREENCHER: idade mínima/).first()).toBeVisible();

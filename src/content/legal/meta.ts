@@ -19,7 +19,9 @@ export const LEGAL_DOCS_DRAFT = true;
 // aceite dos documentos tambem traz a declaracao de maioridade.
 // 0.5 (Politica) e 0.3 (Termos): o tipo de lancamento "Custo" deixou de existir; os textos passam a
 // citar so "receitas e despesas".
-export const PRIVACY_POLICY_VERSION = "0.5";
+// 0.6 (so a Politica): o IP deixa de constar como "nao gravado" e a Politica passa a descrever o
+// registro de seguranca (audit_logs): IP, user agent, eventos, finalidade e retencao de 1 ano.
+export const PRIVACY_POLICY_VERSION = "0.6";
 export const TERMS_VERSION = "0.3";
 export const COOKIES_VERSION = "0.1";
 export const TOKUSHOHO_VERSION = "0.1";

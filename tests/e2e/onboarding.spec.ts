@@ -152,6 +152,11 @@ test.describe("onboarding", () => {
 
     await nameInput.fill("Nome Atualizado Ltda");
     await page.getByRole("button", { name: "Salvar alterações" }).click();
+    // Seguranca (fase 2): alterar a empresa exige reautenticacao recente; o
+    // formulario abre o modal de senha e refaz o envio ao confirmar.
+    const reauthDialog = page.getByRole("alertdialog", { name: "Confirme sua senha" });
+    await reauthDialog.getByLabel("Senha", { exact: true }).fill(PASSWORD);
+    await reauthDialog.getByRole("button", { name: "Confirmar" }).click();
     await expect(page.getByText("Dados atualizados com sucesso.")).toBeVisible();
 
     await page.reload();
@@ -180,6 +185,10 @@ test.describe("onboarding", () => {
     // B tenta, via chamada direta a API (nao pela UI), alterar dados -
     // so pode afetar a propria empresa, pois a rota resolve o registro por
     // where: { userId: <sessao de B> }, nunca por um id vindo do body.
+    // (Seguranca, fase 2: a rota exige reautenticacao, entao B confirma a
+    // propria senha antes.)
+    const reauth = await pageB.request.post("/api/auth/reauth", { data: { password: PASSWORD } });
+    expect(reauth.ok()).toBe(true);
     const response = await pageB.request.patch("/api/business", {
       data: {
         name: "Empresa Hackeada",

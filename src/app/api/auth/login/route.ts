@@ -4,12 +4,26 @@ import { prisma } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/cookies";
 import { cleanupExpiredAuthDataSafely } from "@/lib/auth/cleanup";
+import { recordAudit, emailHash } from "@/lib/audit/record";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { loginSchema, normalizeEmail } from "@/lib/validation/auth";
-import { THEME_COOKIE, themeCookieOptions, themeFromPreference } from "@/lib/theme";
+import { loginSuccessResponse } from "@/lib/auth/loginResponse";
+import { LOGIN_CHALLENGE_COOKIE, createLoginChallenge, loginChallengeCookieOptions } from "@/lib/auth/twoFactor";
+import type { LoginTwoFactorRequiredResponse } from "@/lib/auth/twoFactorTypes";
 
-const RATE_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 }; // 5 tentativas / 15 min por IP+e-mail
+// Tres limites independentes (seguranca, fase 1):
+// - IP+e-mail: o limite original, mais apertado.
+// - so e-mail: NAO depende do IP, entao trocar o X-Forwarded-For a cada
+//   tentativa (o IP vem de um header que o cliente controla, ver
+//   src/lib/http.ts) nao contorna. Mais folgado que o de IP+e-mail para que
+//   um atacante nao consiga trancar facilmente a conta de outra pessoa.
+// - so IP: contra testar muitos e-mails diferentes a partir do mesmo IP
+//   (credential stuffing).
+const WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_IP_EMAIL = { max: 5, windowMs: WINDOW_MS };
+const RATE_LIMIT_ACCOUNT = { max: 20, windowMs: WINDOW_MS };
+const RATE_LIMIT_IP = { max: 50, windowMs: WINDOW_MS };
 
 const GENERIC_ERROR = "E-mail ou senha incorretos.";
 
@@ -37,9 +51,14 @@ export async function POST(request: Request) {
   const { password, rememberMe } = parsed.data;
 
   const ip = getClientIp(request);
-  const { allowed } = rateLimit(`login:${ip}:${email}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
+  const checks = [
+    rateLimit(`login:${ip}:${email}`, RATE_LIMIT_IP_EMAIL.max, RATE_LIMIT_IP_EMAIL.windowMs),
+    rateLimit(`login-account:${email}`, RATE_LIMIT_ACCOUNT.max, RATE_LIMIT_ACCOUNT.windowMs),
+    rateLimit(`login-ip:${ip}`, RATE_LIMIT_IP.max, RATE_LIMIT_IP.windowMs),
+  ];
 
-  if (!allowed) {
+  if (checks.some((check) => !check.allowed)) {
+    recordAudit({ action: "LOGIN_FAILED", request, metadata: { reason: "rate_limited", emailHash: emailHash(email) } });
     return NextResponse.json(
       { error: "Muitas tentativas. Tente novamente em alguns minutos." },
       { status: 429 }
@@ -50,15 +69,28 @@ export async function POST(request: Request) {
 
   if (!user) {
     await verifyPassword(password, await getDummyHash());
+    recordAudit({ action: "LOGIN_FAILED", request, metadata: { reason: "unknown_user", emailHash: emailHash(email) } });
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
   const validPassword = await verifyPassword(password, user.passwordHash);
   if (!validPassword) {
+    recordAudit({ action: "LOGIN_FAILED", userId: user.id, request, metadata: { reason: "wrong_password", emailHash: emailHash(email) } });
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
+  // 2FA ligado: a senha so abre a primeira etapa. NAO ha sessao nem LOGIN_SUCCESS ainda; nasce um
+  // desafio (cookie httpOnly de 5 min) e a sessao so e criada em POST /api/auth/login/2fa, depois do
+  // codigo. Quem nao tem 2FA nunca entra neste if: o fluxo abaixo e o de sempre.
+  if (user.twoFactorEnabledAt) {
+    const { token } = await createLoginChallenge(user.id, rememberMe);
+    const challengeResponse = NextResponse.json({ twoFactorRequired: true } satisfies LoginTwoFactorRequiredResponse);
+    challengeResponse.cookies.set(LOGIN_CHALLENGE_COOKIE, token, loginChallengeCookieOptions());
+    return challengeResponse;
+  }
+
   await createUserSession(user.id, rememberMe);
+  recordAudit({ action: "LOGIN_SUCCESS", userId: user.id, request, metadata: { rememberMe } });
 
   // Limpeza oportunista de sessoes/links vencidos de todos os usuarios. after(): roda DEPOIS de a
   // resposta ser enviada (nao atrasa o login) e o Next.js garante que termine, inclusive em
@@ -66,13 +98,5 @@ export async function POST(request: Request) {
   // src/lib/auth/cleanup.ts.
   after(() => cleanupExpiredAuthDataSafely());
 
-  // O tema salvo no banco passa a valer neste navegador: atualiza o cookie "theme" e
-  // devolve o tema para o cliente aplicar na hora (sem escolha salva: nada muda).
-  const theme = themeFromPreference(user.themePreference);
-  const response = NextResponse.json({
-    user: { id: user.id, name: user.name, email: user.email },
-    theme,
-  });
-  if (theme) response.cookies.set(THEME_COOKIE, theme, themeCookieOptions);
-  return response;
+  return loginSuccessResponse(user);
 }

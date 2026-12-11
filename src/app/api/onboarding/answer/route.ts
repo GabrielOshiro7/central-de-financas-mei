@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Prisma, type BusinessType, type Currency, type YearsInBusiness } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import {
   step1Schema,
   step2Schema,
@@ -12,7 +12,6 @@ import {
   SKIPPABLE_STEPS,
   TOTAL_STEPS,
 } from "@/lib/onboarding/schema";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
 const { Decimal } = Prisma;
 
@@ -31,14 +30,10 @@ type BusinessFields = Partial<{
   averageMonthlyRevenue: InstanceType<typeof Decimal> | null;
 }>;
 
-export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
+// `business: "none"` de proposito: a empresa so passa a existir no upsert desta propria rota (1a
+// resposta do wizard), entao o wrapper nao pode exigi-la ("any" devolveria 404 no passo 1). A busca
+// da empresa fica aqui dentro e a ausencia dela significa "passo 1".
+export const POST = apiRoute({ limit: "write", business: "none" }, async (request, _context, { user }) => {
   const body = await request.json().catch(() => null);
   const step = Number((body as { step?: unknown } | null)?.step);
   const data = (body as { data?: unknown } | null)?.data;
@@ -158,7 +153,7 @@ export async function POST(request: Request) {
     onboardingStep: updated.onboardingStep,
     totalSteps: TOTAL_STEPS,
   });
-}
+});
 
 function firstIssue(parsed: { success: false; error: { issues: { message: string }[] } }): string {
   return parsed.error.issues[0]?.message ?? "Dados inválidos.";

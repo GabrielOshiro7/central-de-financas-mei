@@ -1,4 +1,5 @@
 import { describe, it, expect, afterAll, vi } from "vitest";
+import type { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import { PUT as putTheme } from "@/app/api/account/theme/route";
@@ -40,8 +41,9 @@ const put = (body: unknown) =>
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
-    })
-  );
+    }),
+    {}
+  ) as Promise<NextResponse>;
 const themeOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { themePreference: true } })).themePreference;
 
 afterAll(async () => {

@@ -1,6 +1,7 @@
 import { z } from "@/lib/zod";
 import { isIntegerCurrency } from "@/lib/money";
 import type { Currency } from "@prisma/client";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 const productTypeValues = ["PRODUTO", "SERVICO"] as const;
 
@@ -19,8 +20,8 @@ const productTypeValues = ["PRODUTO", "SERVICO"] as const;
 export function productSchema(currency: Currency | null) {
   return z
     .object({
-      name: z.string().trim().min(1, "Digite o nome do produto/serviço."),
-      description: z.string().trim().optional().or(z.literal("")),
+      name: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite o nome do produto/serviço."),
+      description: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional().or(z.literal("")),
       defaultPrice: z.coerce
         .number()
         .nonnegative("O preço não pode ser negativo.")

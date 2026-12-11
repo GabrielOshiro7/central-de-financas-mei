@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import { createUserSession } from "@/lib/auth/cookies";
+import { recordAudit } from "@/lib/audit/record";
 import { rateLimit } from "@/lib/auth/rateLimit";
 import { getClientIp } from "@/lib/http";
 import { registerSchema, normalizeEmail } from "@/lib/validation/auth";
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
   // padrao (mais curto); o usuario pode marcar "lembrar de mim" num login
   // futuro se quiser sessao mais longa.
   await createUserSession(user.id, false);
+  recordAudit({ action: "REGISTER", userId: user.id, request });
 
   return NextResponse.json({ user }, { status: 201 });
 }

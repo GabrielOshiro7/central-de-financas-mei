@@ -1,36 +1,25 @@
 import { NextResponse } from "next/server";
 import { z } from "@/lib/zod";
-import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { setClientActive } from "@/lib/clients/mutations";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
 const bodySchema = z.object({ active: z.boolean() });
 
-export async function PATCH(request: Request, context: RouteContext<"/api/clientes/[id]/active">) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
+export const PATCH = apiRoute(
+  { limit: "write" },
+  async (request, context: RouteContext<"/api/clientes/[id]/active">, { business }) => {
+    const { id } = await context.params;
+    const body = await request.json().catch(() => null);
+    const parsed = bodySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+    }
 
-  const business = await prisma.business.findUnique({ where: { userId: user.id } });
-  if (!business) {
-    return NextResponse.json({ error: "Empresa não encontrada." }, { status: 404 });
-  }
+    const result = await setClientActive(business.id, id, parsed.data.active);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 404 });
+    }
 
-  const { id } = await context.params;
-  const body = await request.json().catch(() => null);
-  const parsed = bodySchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+    return NextResponse.json({ id: result.value.id });
   }
-
-  const result = await setClientActive(business.id, id, parsed.data.active);
-  if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: 404 });
-  }
-
-  return NextResponse.json({ id: result.value.id });
-}
+);

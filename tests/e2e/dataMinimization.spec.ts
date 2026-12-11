@@ -124,7 +124,11 @@ test.describe("Configurações: dados da empresa opcionais", () => {
     await expect(page.getByText("Esse valor é só informação de perfil — não entra nos cálculos do dashboard.")).toBeVisible();
     await expect(page.getByLabel("Saldo inicial", { exact: true })).toBeVisible();
     await expect(page.getByText("Usado só para calcular a posição do seu caixa.")).toBeVisible();
-    await expect(page.getByText("Usado para entrar na sua conta e recuperar a senha.")).toBeVisible();
+    await expect(page.getByText("Por segurança, o e-mail da conta não pode ser alterado por aqui.")).toBeVisible(); // e-mail so leitura
+
+    // Salvar os dados da empresa exige reautenticacao recente; este usuario nao tem senha real, entao a
+    // sessao ja entra elevada (como ficaria depois de confirmar a senha no modal).
+    await prisma.session.updateMany({ where: { userId: user.userId }, data: { elevatedUntil: new Date(Date.now() + 5 * 60 * 1000) } });
 
     // Esvazia os três e salva.
     await page.getByLabel("Número de pessoas (opcional)").fill("");

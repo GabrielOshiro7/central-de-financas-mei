@@ -24,6 +24,13 @@ vi.mock("next/server", async (importOriginal) => ({
     afterQueue.tasks.push(task);
   },
 }));
+// recordAudit (trilha de auditoria) tambem agenda uma tarefa com after(); aqui o foco e so a
+// limpeza, entao a gravacao da auditoria e desligada. A auditoria tem testes proprios
+// (tests/integration/auditLog.test.ts).
+vi.mock("@/lib/audit/record", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/audit/record")>()),
+  recordAudit: () => {},
+}));
 async function runAfterTasks(): Promise<void> {
   const tasks = afterQueue.tasks.splice(0);
   await Promise.all(tasks.map((task) => task()));
@@ -73,6 +80,7 @@ async function drain() {
 afterEach(() => vi.restoreAllMocks());
 
 afterAll(async () => {
+  await prisma.loginChallenge.deleteMany({ where: { userId: { in: createdUserIds } } });
   await prisma.session.deleteMany({ where: { userId: { in: createdUserIds } } });
   await prisma.passwordResetToken.deleteMany({ where: { userId: { in: createdUserIds } } });
   await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
@@ -145,6 +153,43 @@ describe("cleanupExpiredAuthData: o que apaga e o que mantém", () => {
   });
 });
 
+async function addChallenge(userId: string, expiresAt: Date) {
+  const row = await prisma.loginChallenge.create({ data: { userId, tokenHash: id(), expiresAt } });
+  return row.id;
+}
+async function challengesLeft(ids: string[]) {
+  return new Set((await prisma.loginChallenge.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((c) => c.id));
+}
+
+describe("cleanupExpiredAuthData: desafios do login em duas etapas (login_challenges)", () => {
+  it("apaga os vencidos (de qualquer usuário) e mantém os que ainda valem", async () => {
+    const [a, b] = [await newUser(), await newUser()];
+    const expired = [await addChallenge(a.id, ago(1 * MIN)), await addChallenge(b.id, ago(2 * H)), await addChallenge(b.id, ago(10 * 24 * H))];
+    const valid = [await addChallenge(a.id, ahead(4 * MIN)), await addChallenge(b.id, ahead(30 * 1000))];
+
+    // Limpeza global em paralelo com outros arquivos: repete ate os vencidos daqui sairem (lote de 500).
+    for (let round = 0; round < 20 && (await challengesLeft(expired)).size > 0; round += 1) await cleanupExpiredAuthData();
+    expect(await challengesLeft(expired)).toEqual(new Set());
+    expect(await challengesLeft(valid)).toEqual(new Set(valid));
+  });
+
+  it("respeita o lote: com batchSize 2 e 5 vencidos, o primeiro disparo apaga no máximo 2 desses desafios", async () => {
+    const user = await newUser();
+    const expired = await Promise.all(Array.from({ length: 5 }, () => addChallenge(user.id, ago(1 * H))));
+    const result = await cleanupExpiredAuthData(new Date(), 2);
+    expect(result.loginChallenges).toBeLessThanOrEqual(2);
+    for (let round = 0; round < 50 && (await challengesLeft(expired)).size > 0; round += 1) await cleanupExpiredAuthData(new Date(), 2);
+    expect(await challengesLeft(expired)).toEqual(new Set());
+  });
+
+  it("cleanupExpiredAuthDataSafely também limpa os desafios vencidos", async () => {
+    const user = await newUser();
+    const expired = [await addChallenge(user.id, ago(3 * MIN))];
+    for (let round = 0; round < 20 && (await challengesLeft(expired)).size > 0; round += 1) await cleanupExpiredAuthDataSafely();
+    expect(await challengesLeft(expired)).toEqual(new Set());
+  });
+});
+
 describe("cleanupExpiredAuthData: lote", () => {
   it("o limite padrão do lote é 500", () => {
     expect(CLEANUP_BATCH_SIZE).toBe(500);
@@ -156,13 +201,21 @@ describe("cleanupExpiredAuthData: lote", () => {
     const sessions = await Promise.all(Array.from({ length: 7 }, () => addSession(user.id, ago(48 * H), ago(48 * H))));
     const tokens = await Promise.all(Array.from({ length: 7 }, () => addToken(user.id, ago(48 * H))));
 
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 3, resetTokens: 3 });
-    expect((await sessionsLeft(sessions)).size).toBe(4);
-    expect((await tokensLeft(tokens)).size).toBe(4);
+    // A limpeza e GLOBAL e outros arquivos de teste rodam em paralelo no mesmo banco (criando
+    // sessoes/links vencidos a qualquer momento). Por isso o teste nao conta o banco inteiro: confere
+    // que cada disparo apaga EXATAMENTE o lote enquanto ha 3+ apagaveis (os 7 daqui garantem isso no
+    // 1o), NUNCA mais que o lote, e que os registros daqui acabam saindo nos disparos seguintes.
+    // A contagem devolvida e o total apagado no banco inteiro: {3, 3} prova que o disparo parou no lote
+    // (havia 7+ apagaveis). Nao conferimos quantos DAQUI sobraram: a limpeza de outro arquivo rodando
+    // em paralelo pode te-los apagado antes.
+    expect(await cleanupExpiredAuthData(new Date(), 3)).toMatchObject({ sessions: 3, resetTokens: 3 });
 
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 3, resetTokens: 3 });
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 1, resetTokens: 1 });
-    expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 0, resetTokens: 0 });
+    for (let round = 0; round < 50; round += 1) {
+      if ((await sessionsLeft(sessions)).size === 0 && (await tokensLeft(tokens)).size === 0) break;
+      const removed = await cleanupExpiredAuthData(new Date(), 3);
+      expect(removed.sessions).toBeLessThanOrEqual(3);
+      expect(removed.resetTokens).toBeLessThanOrEqual(3);
+    }
     expect((await sessionsLeft(sessions)).size).toBe(0);
     expect((await tokensLeft(tokens)).size).toBe(0);
   });
@@ -240,7 +293,7 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
     expect(afterQueue.tasks).toHaveLength(1); // agendada, nunca executada aqui
   });
 
-  it("criar o link de recuperação agenda a limpeza; se ela falhar, a resposta já foi a mesma", async () => {
+  it("criar o link de recuperação: a limpeza roda dentro da tarefa de depois da resposta; se ela falhar, o link e o e-mail já saíram", async () => {
     const user = await newUser();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(prisma.session, "findMany").mockRejectedValue(new Error("banco fora do ar"));
@@ -248,11 +301,13 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
     const res = await postForgot(forgotRequest(user.email));
     expect(res.status).toBe(200);
     expect((await res.json()).message).toBe("Se este e-mail existir, você receberá um link.");
-    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(1); // o link foi criado
+    // O reset de senha faz TODO o trabalho depois da resposta (tempo igual com ou sem conta).
     expect(afterQueue.tasks).toHaveLength(1);
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
     expect(error).not.toHaveBeenCalled();
 
     await expect(runAfterTasks()).resolves.toBeUndefined();
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(1); // o link foi criado
     expect(error).toHaveBeenCalledWith(expect.stringContaining("[auth-cleanup]"));
   });
 
@@ -268,9 +323,16 @@ describe("rotas: a limpeza roda em after(), sem atrasar nem derrubar o login e a
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } } })).toBe(1);
   });
 
-  it("e-mail que não existe: nenhum link é criado e nada é agendado", async () => {
+  it("e-mail que não existe: a resposta é a mesma, nenhum link é criado e a limpeza não roda", async () => {
+    const spy = vi.spyOn(prisma.session, "findMany");
+    // Espiao em vez de contar a tabela inteira: outros arquivos de teste criam links em paralelo no mesmo
+    // banco, e a contagem global oscilava. O espiao so ve este processo e prova que nada foi criado.
+    const createToken = vi.spyOn(prisma.passwordResetToken, "create");
     const res = await postForgot(forgotRequest(`nao-existe-${Date.now()}@example.com`));
     expect(res.status).toBe(200);
-    expect(afterQueue.tasks).toHaveLength(0);
+    expect(afterQueue.tasks).toHaveLength(1); // a tarefa existe sempre: o tempo nao revela se ha conta
+    await runAfterTasks();
+    expect(createToken).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
   });
 });

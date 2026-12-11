@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { REACCEPT_PATH, needsReaccept, type LegalAcceptanceFields } from "@/lib/legal/acceptance";
 
 // Resposta das rotas de API do app para um usuario com reaceite dos documentos legais pendente
-// (so quando o mecanismo esta ligado - ver acceptance.ts). Chamada logo depois da checagem de
-// login, em TODA rota autenticada do app. Ficam de fora so as rotas da lista unica
+// (so quando o mecanismo esta ligado - ver acceptance.ts). Chamada pelo wrapper apiRoute
+// (src/lib/api/route.ts) logo depois da checagem de login, em TODA rota autenticada do app; so a
+// rota legal/accept a desliga (`legal: false`). Ficam de fora tambem as rotas da lista unica
 // REACCEPT_EXEMPT_API_PREFIXES (src/lib/legal/reacceptExempt.ts): leia o comentario de la antes de
-// criar rotas de exportacao de dados ou exclusao de conta. Um teste varre as rotas e falha se alguma
-// esquecer a chamada (tests/unit/legalReacceptRoutes.test.ts).
+// criar rotas de exportacao de dados ou exclusao de conta. Os testes tests/unit/apiRouteSweep.test.ts
+// e tests/unit/legalReacceptRoutes.test.ts falham se uma rota escapar do wrapper ou do bloqueio.
 export const LEGAL_REACCEPT_ERROR_CODE = "LEGAL_REACCEPT_REQUIRED";
 export const LEGAL_REACCEPT_MESSAGE = "Para continuar, aceite os Termos de Serviço e a Política de Privacidade atualizados.";
 

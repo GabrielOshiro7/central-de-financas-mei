@@ -29,7 +29,7 @@ async function login() {
     data: { name: "Teste SV", email: `sv-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
   createdUserIds.push(user.id);
-  const business = await prisma.business.create({ data: { userId: user.id, name: "Empresa SV", currency: "BRL", timezone: TZ } });
+  const business = await prisma.business.create({ data: { userId: user.id, onboardingCompleted: true, name: "Empresa SV", currency: "BRL", timezone: TZ } });
   session.user = { id: user.id, name: user.name, email: user.email };
   const client = await prisma.client.create({ data: { businessId: business.id, name: "Cliente SV" } });
   const [corte, brinde] = await Promise.all([
@@ -67,7 +67,7 @@ function paidPayload(ctx: Ctx, overrides: Record<string, unknown> = {}) {
 }
 
 async function post(body: unknown) {
-  const res = await postAgenda(json("POST", "http://test/api/agenda", body));
+  const res = await postAgenda(json("POST", "http://test/api/agenda", body), {});
   return { status: res.status, ...((await res.json()) as { id?: string; error?: string }) };
 }
 async function patch(id: string, body: unknown) {

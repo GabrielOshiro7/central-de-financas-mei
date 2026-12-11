@@ -33,14 +33,61 @@ model User {
   termsVersion    String?   @map("terms_version")
   privacyVersion  String?   @map("privacy_version")
 
+  // Verificacao em duas etapas (2FA por app autenticador, TOTP RFC 6238). NULL em twoFactorEnabledAt =
+  // desligado (o login funciona so com a senha). Os dois segredos ficam CIFRADOS (fieldCrypto, contextos
+  // "user.totpSecret" e "user.totpPendingSecret"): nunca em texto no banco. totpPendingSecret existe so
+  // entre "iniciar a configuracao" e "confirmar com um codigo". totpLastUsedStep e o ultimo passo de 30 s
+  // aceito (anti-replay: o mesmo codigo, ou um mais antigo, nao vale duas vezes).
+  twoFactorEnabledAt DateTime? @map("two_factor_enabled_at")
+  totpSecret         String?   @map("totp_secret")
+  totpPendingSecret  String?   @map("totp_pending_secret")
+  totpLastUsedStep   Int?      @map("totp_last_used_step")
+
   sessions         Session[]
   insightReads     InsightRead[]
   resetTokens      PasswordResetToken[]
   business         Business?
   financialEntries FinancialEntry[]
   sales            Sale[]
+  auditLogs        AuditLog[]
+  recoveryCodes    RecoveryCode[]
+  loginChallenges  LoginChallenge[]
 
   @@map("users")
+}
+
+// Codigos de recuperacao do 2FA: 10 por vez, mostrados uma unica vez ao gerar; o banco guarda so o
+// SHA-256 (hex). Uso unico: usedAt marca o gasto. Gerar um novo lote apaga o anterior.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  codeHash  String    @unique @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
+}
+
+// Desafio do login em duas etapas: nasce quando a senha confere e o usuario tem 2FA. O token (aleatorio)
+// vai num cookie httpOnly; o banco guarda so o SHA-256. Vale 5 minutos e no maximo 5 tentativas.
+// rememberMe guarda a escolha da tela de login para a sessao criada depois do codigo.
+model LoginChallenge {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  rememberMe Boolean  @default(false) @map("remember_me")
+  attempts   Int      @default(0)
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("login_challenges")
 }
 
 enum BusinessType {
@@ -546,19 +593,24 @@ model Client {
   businessId String   @map("business_id")
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  name        String
-  tradeName   String?    @map("trade_name")
-  clientType  ClientType @default(PESSOA_FISICA) @map("client_type")
-  document    String?
-  phone       String?
-  whatsapp    String?
-  email       String?
-  addressLine String?    @map("address_line")
-  city        String?
-  state       String?
-  country     String?
-  notes       String?
-  active      Boolean    @default(true)
+  name       String
+  tradeName  String?    @map("trade_name")
+  clientType ClientType @default(PESSOA_FISICA) @map("client_type")
+  // CPF/CNPJ: gravado CIFRADO ("enc:v1:...", src/lib/crypto/fieldCrypto.ts). Linhas antigas em texto claro
+  // sao aceitas na leitura ate o script clients:encrypt-documents rodar. Nao consulte esta coluna direto:
+  // use src/lib/clients/document.ts.
+  document String?
+  // Indice cego (HMAC) do documento normalizado: busca EXATA sem decifrar.
+  documentHash String?  @map("document_hash")
+  phone        String?
+  whatsapp     String?
+  email        String?
+  addressLine  String?  @map("address_line")
+  city         String?
+  state        String?
+  country      String?
+  notes        String?
+  active       Boolean  @default(true)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -568,6 +620,7 @@ model Client {
 
   @@index([businessId, active])
   @@index([businessId, name])
+  @@index([businessId, documentHash])
   @@map("clients")
 }
 
@@ -1029,4 +1082,51 @@ model AppointmentService {
   @@unique([appointmentId, position])
   @@index([productId])
   @@map("appointment_services")
+}
+
+// Trilha de auditoria de seguranca (fase 2): quem fez login, trocou senha,
+// apagou dados... NUNCA guarda senha, token, nem dado pessoal em texto puro
+// (so ids, o hash do e-mail digitado em falhas de login e nomes de campos).
+// userId usa SetNull: o registro sobrevive a uma exclusao da conta (hoje nao
+// existe rota para isso). businessId nao tem FK de proposito, pelo mesmo
+// motivo. Retencao: registros com mais de 1 ano sao apagados na limpeza
+// preguicosa (src/lib/auth/cleanup.ts).
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  REGISTER
+  PASSWORD_CHANGED
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  REAUTH_SUCCESS
+  REAUTH_FAILED
+  PROFILE_UPDATED
+  BUSINESS_UPDATED
+  TRANSACTION_DELETED
+  IMPORT_CONFIRMED
+  TWO_FACTOR_ENABLED
+  TWO_FACTOR_DISABLED
+  TWO_FACTOR_FAILED
+  RECOVERY_CODE_USED
+  RECOVERY_CODES_REGENERATED
+
+  @@map("audit_action")
+}
+
+model AuditLog {
+  id         String      @id @default(uuid())
+  userId     String?     @map("user_id")
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  businessId String?     @map("business_id")
+  action     AuditAction
+  ip         String?
+  userAgent  String?     @map("user_agent")
+  metadata   Json?
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([userId, action, createdAt])
+  @@map("audit_logs")
 }

@@ -4,7 +4,7 @@ import { getCurrentUserWithSession } from "@/lib/auth/cookies";
 import { verifyPassword } from "@/lib/auth/password";
 import { elevateSession } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rateLimit";
-import { getClientIp } from "@/lib/http";
+import { recordAudit } from "@/lib/audit/record";
 import { reauthSchema } from "@/lib/validation/auth";
 
 // Reautenticacao para acoes sensiveis (step-up/"sudo mode", secao 2.4 da
@@ -20,8 +20,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
 
-  const ip = getClientIp(request);
-  const { allowed } = rateLimit(`reauth:${ip}:${current.user.id}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
+  // Chave so pelo usuario (sem IP): o IP vem de um header que o cliente
+  // controla, entao incluí-lo deixava trocar o header a cada tentativa.
+  const { allowed } = rateLimit(`reauth:${current.user.id}`, RATE_LIMIT.max, RATE_LIMIT.windowMs);
   if (!allowed) {
     return NextResponse.json(
       { error: "Muitas tentativas. Tente novamente em alguns minutos." },
@@ -45,9 +46,11 @@ export async function POST(request: Request) {
 
   const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
   if (!validPassword) {
+    recordAudit({ action: "REAUTH_FAILED", userId: user.id, request });
     return NextResponse.json({ error: "Senha incorreta." }, { status: 400 });
   }
 
   const elevatedUntil = await elevateSession(current.sessionId);
+  recordAudit({ action: "REAUTH_SUCCESS", userId: user.id, request });
   return NextResponse.json({ elevatedUntil });
 }

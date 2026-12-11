@@ -1,6 +1,7 @@
 import { z } from "@/lib/zod";
 import { isIntegerCurrency } from "@/lib/money";
 import type { Currency } from "@prisma/client";
+import { LIMITS, maxLengthMessage } from "@/lib/validation/limits";
 
 const recurringBillFrequencyValues = [
   "WEEKLY",
@@ -20,8 +21,8 @@ const directionValues = ["PAYABLE", "RECEIVABLE"] as const;
 export function billSchema(currency: Currency | null) {
   return z.object({
     direction: z.enum(directionValues),
-    categoryId: z.string().trim().min(1, "Selecione uma categoria."),
-    description: z.string().trim().min(1, "Digite uma descrição."),
+    categoryId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione uma categoria."),
+    description: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite uma descrição."),
     amount: z.coerce
       .number()
       .positive("O valor precisa ser maior que zero.")
@@ -34,13 +35,13 @@ export function billSchema(currency: Currency | null) {
       .refine((v) => !Number.isNaN(Date.parse(v)), "Data de emissão inválida.")
       .optional()
       .or(z.literal("")),
-    dueDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data de vencimento inválida."),
-    documentNumber: z.string().trim().optional(),
-    counterpartyName: z.string().trim().optional(),
-    paymentMethod: z.string().trim().optional(),
-    bankAccount: z.string().trim().optional(),
-    costCenter: z.string().trim().optional(),
-    notes: z.string().trim().optional(),
+    dueDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data de vencimento inválida."),
+    documentNumber: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+    counterpartyName: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+    paymentMethod: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+    bankAccount: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+    costCenter: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+    notes: z.string().trim().max(LIMITS.longText, maxLengthMessage(LIMITS.longText)).optional(),
   });
 }
 
@@ -53,8 +54,8 @@ export function recurringBillSchema(currency: Currency | null) {
   return z
     .object({
       direction: z.enum(directionValues),
-      categoryId: z.string().trim().min(1, "Selecione uma categoria."),
-      description: z.string().trim().min(1, "Digite uma descrição."),
+      categoryId: z.string().trim().max(LIMITS.id, maxLengthMessage(LIMITS.id)).min(1, "Selecione uma categoria."),
+      description: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).min(1, "Digite uma descrição."),
       amount: z.coerce
         .number()
         .positive("O valor precisa ser maior que zero.")
@@ -66,18 +67,18 @@ export function recurringBillSchema(currency: Currency | null) {
       dayOfWeek: z.coerce.number().int().min(0, "Dia da semana inválido.").max(6, "Dia da semana inválido.").optional(),
       dayOfMonth: z.coerce.number().int().min(1, "Dia do mês inválido.").max(31, "Dia do mês inválido.").optional(),
       yearMonth: z.coerce.number().int().min(0, "Mês inválido.").max(11, "Mês inválido.").optional(),
-      startDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Data de início inválida."),
+      startDate: z.string().max(LIMITS.date, maxLengthMessage(LIMITS.date)).refine((v) => !Number.isNaN(Date.parse(v)), "Data de início inválida."),
       endDate: z
         .string()
         .refine((v) => !Number.isNaN(Date.parse(v)), "Data de fim inválida.")
         .optional()
         .or(z.literal("")),
-      documentNumber: z.string().trim().optional(),
-      counterpartyName: z.string().trim().optional(),
-      paymentMethod: z.string().trim().optional(),
-      bankAccount: z.string().trim().optional(),
-      costCenter: z.string().trim().optional(),
-      notes: z.string().trim().optional(),
+      documentNumber: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+      counterpartyName: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+      paymentMethod: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+      bankAccount: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+      costCenter: z.string().trim().max(LIMITS.shortText, maxLengthMessage(LIMITS.shortText)).optional(),
+      notes: z.string().trim().max(LIMITS.longText, maxLengthMessage(LIMITS.longText)).optional(),
     })
     .superRefine((data, ctx) => {
       const usesWeekday = data.frequency === "WEEKLY" || data.frequency === "BIWEEKLY";

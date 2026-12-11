@@ -33,7 +33,7 @@ async function login(timezone: string) {
   const user = await prisma.user.create({
     data: { name: "Teste F6c", email: `f6c-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6c ${timezone}`, currency: "BRL", timezone } });
+  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6c ${timezone}`, currency: "BRL", timezone, onboardingCompleted: true } });
   created.push({ userId: user.id, businessId: business.id });
   session.user = { id: user.id, name: user.name, email: user.email };
   const client = await prisma.client.create({ data: { businessId: business.id, name: "Cliente F6c" } });
@@ -49,7 +49,8 @@ async function postSaleByRoute(clientId: string, installments: unknown[]) {
     jsonRequest("http://test/api/vendas", {
       clientRequestId: randomUUID(), status: "CONFIRMED", clientId, categoryId: revenueCategoryId, saleDate: "2026-10-20",
       items: [{ description: "Item", quantity: 1, unitPrice: 300 }], paymentMethod: "PIX", installments,
-    })
+    }),
+    {}
   );
   expect(res.status).toBe(201);
   const { id } = (await res.json()) as { id: string };
@@ -147,7 +148,8 @@ describe.each(TIME_ZONES)("dia digitado é a fonte do dia de vendas e recorrente
       jsonRequest("http://test/api/financeiro/recurring", {
         type: "EXPENSE", categoryId: expenseCategoryId, description: "Aluguel", amount: 1000,
         frequency: "MONTHLY", dayOfMonth: 20, startDate: "2026-10-20", endDate: "2026-12-20",
-      })
+      }),
+      undefined
     );
     expect(res.status).toBe(201);
     await materializeRecurringEntries(businessId, userId, zonedInstant(tz, 2027, 1, 15, 12, 0));
@@ -166,7 +168,8 @@ describe.each(TIME_ZONES)("dia digitado é a fonte do dia de vendas e recorrente
       jsonRequest("http://test/api/financeiro/recurring", {
         type: "EXPENSE", categoryId: expenseCategoryId, description: "Mensal", amount: 10, frequency: "MONTHLY", dayOfMonth: 1,
         startDate: "2026-08-01", endDate: "2026-09-30",
-      })
+      }),
+      undefined
     );
     const service = await prisma.product.create({ data: { businessId, name: "Barba", type: "SERVICO", durationMinutes: 30, defaultPrice: new Prisma.Decimal(30) } });
     const appointment = await createTimedAppointment(businessId, { clientId, startAt: zonedInstant(tz, 2026, 10, 20, 0, 15), services: [{ productId: service.id }] });

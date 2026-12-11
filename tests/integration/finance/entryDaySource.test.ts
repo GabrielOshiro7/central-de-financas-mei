@@ -26,7 +26,7 @@ async function login(timezone: string) {
   const user = await prisma.user.create({
     data: { name: "Teste F6a-2", email: `f6a2-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`, passwordHash: "x" },
   });
-  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6a-2 ${timezone}`, currency: "BRL", timezone } });
+  const business = await prisma.business.create({ data: { userId: user.id, name: `Empresa F6a-2 ${timezone}`, currency: "BRL", timezone, onboardingCompleted: true } });
   created.push({ userId: user.id, businessId: business.id });
   session.user = { id: user.id, name: user.name, email: user.email };
   return { userId: user.id, businessId: business.id };
@@ -59,7 +59,8 @@ describe.each(TIME_ZONES)("dia digitado é a fonte do dia - empresa em %s", (tz)
     const res = await postTransaction(
       jsonRequest("http://test/api/financeiro/transactions", "POST", {
         type: "REVENUE", occurredAt: "2026-10-20", description: "Venda dia 20", categoryId: revenueCategoryId, amount: 100,
-      })
+      }),
+      undefined
     );
     expect(res.status).toBe(201);
 
@@ -98,7 +99,8 @@ describe.each(TIME_ZONES)("dia digitado é a fonte do dia - empresa em %s", (tz)
   it('saldo inicial "2026-09-30" pela rota: openingBalanceOn 30/09, e o caixa usa esse dia', async () => {
     const { businessId } = await login(tz);
     const res = await patchOpeningBalance(
-      jsonRequest("http://test/api/business/opening-balance", "PATCH", { openingBalance: 1000, openingBalanceDate: "2026-09-30" })
+      jsonRequest("http://test/api/business/opening-balance", "PATCH", { openingBalance: 1000, openingBalanceDate: "2026-09-30" }),
+      {}
     );
     expect(res.status).toBe(200);
     const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId } });

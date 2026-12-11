@@ -1,21 +1,13 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { businessTimeZoneSchema } from "@/lib/time/schema";
 import { updateBusinessTimeZone } from "@/lib/onboarding/businessMutations";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
 // Pais + fuso da empresa (Etapa F7). Endpoint dedicado, como o de saldo
 // inicial (opening-balance), com a MESMA autorizacao de PATCH /api/business:
 // sessao valida e empresa resolvida por userId - o id da empresa nunca vem do
 // cliente (businessTimeZoneSchema e strict: um "businessId" no corpo e 400).
-export async function PATCH(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
+export const PATCH = apiRoute({ limit: "write" }, async (request, _context, { user }) => {
   const body = await request.json().catch(() => null);
   const parsed = businessTimeZoneSchema.safeParse(body);
   if (!parsed.success) {
@@ -31,4 +23,4 @@ export async function PATCH(request: Request) {
   }
 
   return NextResponse.json(result.business);
-}
+});

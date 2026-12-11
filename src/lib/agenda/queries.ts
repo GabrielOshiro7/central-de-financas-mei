@@ -32,7 +32,8 @@ export async function listAppointmentsForRange(businessId: string, start: Date, 
   const appointments = await prisma.appointment.findMany({
     where: { businessId, kind: "TIMED", startAt: { gte: start, lt: end } },
     include: {
-      client: true,
+      // Sem o documento (cifrado) e o hash: nenhuma tela daqui usa, entao nem sai do banco.
+      client: { omit: { document: true, documentHash: true } },
       services: APPOINTMENT_SERVICES_WITH_PRODUCT_PRICE,
       sale: { select: { id: true, saleNumber: true, status: true } },
     },
@@ -137,7 +138,8 @@ export async function getAppointmentById(businessId: string, id: string) {
   return prisma.appointment.findFirst({
     where: { id, businessId },
     include: {
-      client: true,
+      // Sem o documento (cifrado) e o hash: nenhuma tela daqui usa, entao nem sai do banco.
+      client: { omit: { document: true, documentHash: true } },
       services: APPOINTMENT_SERVICES_WITH_PRODUCT_PRICE,
       sale: true,
       installments: { orderBy: { position: "asc" } },

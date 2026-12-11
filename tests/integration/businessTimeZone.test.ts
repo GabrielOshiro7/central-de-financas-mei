@@ -19,7 +19,7 @@ async function newUser(withBusiness = true) {
   });
   createdUserIds.push(user.id);
   const business = withBusiness
-    ? await prisma.business.create({ data: { userId: user.id, name: "Empresa F7", currency: "BRL" } })
+    ? await prisma.business.create({ data: { userId: user.id, name: "Empresa F7", currency: "BRL", onboardingCompleted: true } })
     : null;
   return { user, business };
 }
@@ -30,7 +30,8 @@ function patch(body: unknown) {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
-    })
+    }),
+    {}
   );
 }
 

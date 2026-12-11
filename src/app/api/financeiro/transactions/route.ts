@@ -1,24 +1,10 @@
 import { NextResponse } from "next/server";
 import { isDateKey } from "@/lib/time/zoned";
-import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/cookies";
+import { apiRoute } from "@/lib/api/route";
 import { transactionSchema } from "@/lib/finance/schema";
 import { createTransaction } from "@/lib/finance/mutations";
-import { legalReacceptBlock } from "@/lib/legal/apiGate";
 
-export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-  }
-  const legalBlock = legalReacceptBlock(user);
-  if (legalBlock) return legalBlock;
-
-  const business = await prisma.business.findUnique({ where: { userId: user.id } });
-  if (!business) {
-    return NextResponse.json({ error: "Empresa não encontrada." }, { status: 404 });
-  }
-
+export const POST = apiRoute({ limit: "write" }, async (request, _context, { user, business }) => {
   const body = await request.json().catch(() => null);
   const parsed = transactionSchema(business.currency).safeParse(body);
   if (!parsed.success) {
@@ -44,4 +30,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ id: result.value.id }, { status: 201 });
-}
+});
