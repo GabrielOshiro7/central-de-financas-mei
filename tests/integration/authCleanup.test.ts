@@ -167,9 +167,10 @@ describe("cleanupExpiredAuthData: lote", () => {
     // sessoes/links vencidos a qualquer momento). Por isso o teste nao conta o banco inteiro: confere
     // que cada disparo apaga EXATAMENTE o lote enquanto ha 3+ apagaveis (os 7 daqui garantem isso no
     // 1o), NUNCA mais que o lote, e que os registros daqui acabam saindo nos disparos seguintes.
+    // A contagem devolvida e o total apagado no banco inteiro: {3, 3} prova que o disparo parou no lote
+    // (havia 7+ apagaveis). Nao conferimos quantos DAQUI sobraram: a limpeza de outro arquivo rodando
+    // em paralelo pode te-los apagado antes.
     expect(await cleanupExpiredAuthData(new Date(), 3)).toEqual({ sessions: 3, resetTokens: 3 });
-    expect((await sessionsLeft(sessions)).size).toBeGreaterThanOrEqual(4);
-    expect((await tokensLeft(tokens)).size).toBeGreaterThanOrEqual(4);
 
     for (let round = 0; round < 50; round += 1) {
       if ((await sessionsLeft(sessions)).size === 0 && (await tokensLeft(tokens)).size === 0) break;
