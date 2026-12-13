@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settleAnimations } from "./helpers/axe";
 import { Prisma } from "@prisma/client";
 import { gotoHydrated } from "./helpers/hydration";
 import { createOnboardedUser, newTestPrisma } from "./helpers/session";
@@ -73,6 +74,7 @@ async function seedAllToday() {
 }
 
 async function scanAxe(page: Page, label: string) {
+  await settleAnimations(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 120)}`).join(" | ")}`), label).toEqual([]);
 }

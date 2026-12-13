@@ -8,6 +8,10 @@ import { BRAND_NAME } from "@/lib/brand";
 import { CookieNotice } from "@/components/legal/CookieNotice";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { HydrationMarker } from "@/components/HydrationMarker";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { LOGO_ASPECT } from "@/components/brand/brandPaths";
+import { Splash } from "@/components/splash/Splash";
+import { SPLASH_LOGO_MAX_WIDTH, SPLASH_TEST_COOKIE, buildSplashInitScript, isSplashEnabled } from "@/lib/splash";
 import "./globals.css";
 
 // Lido antes da hidratação (precisa ser `beforeInteractive`, que só é
@@ -52,6 +56,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const theme = parseTheme(cookieStore.get(THEME_COOKIE)?.value);
   // Aviso de cookies na primeira visita; "Entendi" grava o cookie e o servidor deixa de renderiza-lo.
   const showCookieNotice = cookieStore.get(COOKIE_NOTICE_COOKIE)?.value !== "1";
+  // Animacao de abertura (uma vez por sessao do navegador). So os testes a desligam (SPLASH_DISABLE=1 no servidor
+  // de teste, ignorado em producao); ver src/lib/splash.ts.
+  const splashEnabled = isSplashEnabled(cookieStore.get(SPLASH_TEST_COOKIE)?.value);
 
   return (
     <html
@@ -82,6 +89,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           não bloqueia o uso normal do sistema, e não há fix de código que
           resolva de forma confiável (a extensão pode sempre alterar o DOM
           por fora do controle do React). */}
+      {splashEnabled && (
+        <head>
+          {/* Decide, ANTES da primeira pintura, se o splash aparece (so na primeira pagina da sessao do navegador).
+              Tem que ser um <script> inline de verdade, sincrono, no <head>: o `next/script` com beforeInteractive
+              entra numa fila (`__next_s`) que so roda quando o JS do Next carrega, depois da primeira pintura (a
+              pagina piscaria antes do splash). Leva o nonce da CSP. Sem JavaScript ele nao roda e nada fica escondido. */}
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: buildSplashInitScript() }} />
+        </head>
+      )}
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <Script
           id="sidebar-init-script"
@@ -90,6 +106,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           dangerouslySetInnerHTML={{ __html: SIDEBAR_INIT_SCRIPT }}
         />
         <ThemeProvider initialTheme={theme}>
+          {/* A logo e renderizada AQUI, no servidor, e entra no componente de cliente como `children`: o desenho (BrandLogo +
+              brandPaths, ~5 KB gzip) nao vai para o JavaScript do navegador so por causa do splash. */}
+          {splashEnabled && (
+            <Splash>
+              <BrandLogo height={Math.round(SPLASH_LOGO_MAX_WIDTH / LOGO_ASPECT)} />
+            </Splash>
+          )}
           {children}
           {showCookieNotice && <CookieNotice />}
         </ThemeProvider>

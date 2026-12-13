@@ -19,9 +19,11 @@ export const LEGAL_DOCS_DRAFT = true;
 // aceite dos documentos tambem traz a declaracao de maioridade.
 // 0.5 (Politica) e 0.3 (Termos): o tipo de lancamento "Custo" deixou de existir; os textos passam a
 // citar so "receitas e despesas".
+// 0.2 (so a pagina de Cookies, que nao exige reaceite): entra na tabela o item "mw-splash" em sessionStorage
+// (animacao de abertura).
 export const PRIVACY_POLICY_VERSION = "0.5";
 export const TERMS_VERSION = "0.3";
-export const COOKIES_VERSION = "0.1";
+export const COOKIES_VERSION = "0.2";
 export const TOKUSHOHO_VERSION = "0.1";
 
 // Data de vigencia (AAAA-MM-DD) - ainda nao definida: so o responsavel pode fixa-la.

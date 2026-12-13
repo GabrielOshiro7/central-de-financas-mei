@@ -5,11 +5,12 @@ import {
 } from "@/lib/auth/sessionPolicy";
 import { THEME_COOKIE, THEME_COOKIE_MAX_AGE_SECONDS } from "@/lib/theme";
 import { COOKIE_NOTICE_COOKIE, COOKIE_NOTICE_MAX_AGE_SECONDS } from "@/content/legal/meta";
+import { SPLASH_SESSION_KEY } from "@/lib/splash";
 
 // Inventario dos cookies e do armazenamento local do navegador, EXATAMENTE como o
 // codigo os grava (src/lib/auth/cookies.ts, src/lib/theme.ts, ThemeProvider,
-// Sidebar, CookieNotice). A pagina /cookies e a Politica de Privacidade leem daqui.
-export type StorageKind = "cookie" | "localStorage";
+// Sidebar, CookieNotice, animacao de abertura em src/lib/splash.ts). A pagina /cookies e a Politica de Privacidade leem daqui.
+export type StorageKind = "cookie" | "localStorage" | "sessionStorage";
 export type StorageCategory = "essencial" | "preferência";
 
 export type StorageItem = {
@@ -57,9 +58,17 @@ export const STORAGE_INVENTORY: StorageItem[] = [
     duration: "Até você limpar os dados do site no navegador",
     details: 'Armazenamento local (localStorage); valor "true" ou "false"; nunca enviado ao servidor',
   },
+  {
+    name: SPLASH_SESSION_KEY,
+    kind: "sessionStorage",
+    category: "preferência",
+    purpose: "Funcionalidade: mostrar a animação de abertura só uma vez por sessão.",
+    duration: "Até fechar a aba",
+    details: 'Armazenamento de sessão (sessionStorage); valor "1"; sem dado pessoal; nunca enviado ao servidor',
+  },
 ];
 
 export const STORAGE_NOT_USED = [
   "Cookies ou armazenamento de análise de acesso, publicidade ou rastreamento de terceiros: não são usados.",
-  "sessionStorage: não é usado.",
+  `sessionStorage: usado apenas para a animação de abertura (item "${SPLASH_SESSION_KEY}" da tabela).`,
 ];

@@ -5,6 +5,8 @@ import { gotoHydrated } from "./helpers/hydration";
 import { fillMoney } from "./helpers/money";
 import { assertTestDatabase, loadTestEnv } from "../testEnv";
 import { COOKIES_VERSION, MINIMUM_AGE, PRIVACY_POLICY_VERSION, REGISTER_ACCEPT_TEXT, TERMS_VERSION, TOKUSHOHO_VERSION } from "@/content/legal/meta";
+import { STORAGE_INVENTORY } from "@/content/legal/cookieInventory";
+import { SPLASH_SESSION_KEY } from "@/lib/splash";
 
 // Páginas legais públicas (rascunho), links, aviso de cookies e aceite no cadastro.
 loadTestEnv();
@@ -147,8 +149,8 @@ test.describe("páginas legais (públicas, rascunho)", () => {
     const { context, page } = await freshPage(browser);
     await gotoHydrated(page, "/cookies");
     const rows = page.getByTestId("cookie-table").locator("tbody tr");
-    await expect(rows).toHaveCount(4);
-    for (const name of ["session", "theme", "cookie-notice", "sidebar-collapsed"]) {
+    await expect(rows).toHaveCount(STORAGE_INVENTORY.length);
+    for (const name of ["session", "theme", "cookie-notice", "sidebar-collapsed", SPLASH_SESSION_KEY]) {
       await expect(page.getByTestId("cookie-table").getByRole("cell", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByTestId("cookie-table")).toContainText("HttpOnly");

@@ -5,6 +5,7 @@ import { STORAGE_INVENTORY } from "@/content/legal/cookieInventory";
 import { findLegalMarkers, legalDocumentStrings, type LegalDocument } from "@/content/legal/types";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { THEME_COOKIE } from "@/lib/theme";
+import { SPLASH_SESSION_KEY } from "@/lib/splash";
 
 // Os textos legais sao RASCUNHOS: o que nao esta no codigo vira [PREENCHER: ...] e o que
 // exige parecer juridico vira [VERIFICAR COM ADVOGADO: ...]. A faixa "Rascunho - em
@@ -163,9 +164,9 @@ describe("página /tokushoho (特定商取引法に基づく表記)", () => {
 });
 
 describe("inventário de cookies bate com o código", () => {
-  it("lista o cookie de sessão, o de tema, o do aviso e o localStorage da barra lateral, com o mesmo nome do código", () => {
+  it("lista os cookies (sessão, tema, aviso), o localStorage da barra lateral e o sessionStorage da abertura, com o mesmo nome do código", () => {
     const names = STORAGE_INVENTORY.map((i) => `${i.kind}:${i.name}`);
-    expect(names).toEqual([`cookie:${SESSION_COOKIE_NAME}`, `cookie:${THEME_COOKIE}`, `cookie:${COOKIE_NOTICE_COOKIE}`, "localStorage:sidebar-collapsed"]);
+    expect(names).toEqual([`cookie:${SESSION_COOKIE_NAME}`, `cookie:${THEME_COOKIE}`, `cookie:${COOKIE_NOTICE_COOKIE}`, "localStorage:sidebar-collapsed", `sessionStorage:${SPLASH_SESSION_KEY}`]);
   });
 
   it("só essenciais e de preferência; o cookie de sessão é HttpOnly", () => {

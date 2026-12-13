@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { LEGAL_DOCS_DRAFT, SERVICE_NAME } from "@/content/legal/meta";
-import { STORAGE_INVENTORY } from "@/content/legal/cookieInventory";
+import { STORAGE_INVENTORY, type StorageKind } from "@/content/legal/cookieInventory";
 import type { LegalBlock, LegalDocument } from "@/content/legal/types";
 import { LegalLinks } from "@/components/legal/LegalLinks";
 import { LangText } from "@/components/legal/LangText";
+
+const STORAGE_KIND_LABEL: Record<StorageKind, string> = {
+  cookie: "Cookie",
+  localStorage: "Armazenamento local",
+  sessionStorage: "Armazenamento de sessão",
+};
 
 const tableClass = "w-full border-collapse text-left text-sm";
 const thClass = "border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 dark:border-neutral-800 dark:bg-neutral-800 dark:text-neutral-300";
@@ -112,7 +118,7 @@ function Block({ block }: { block: LegalBlock }) {
                 <tr key={item.name}>
                   <td className={`${tdClass} font-mono text-xs`}>{item.name}</td>
                   <td className={tdClass}>
-                    {item.kind === "cookie" ? "Cookie" : "Armazenamento local"} · {item.category}
+                    {STORAGE_KIND_LABEL[item.kind]} · {item.category}
                   </td>
                   <td className={tdClass}>{item.purpose}</td>
                   <td className={tdClass}>{item.duration}</td>

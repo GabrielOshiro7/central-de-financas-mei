@@ -3,6 +3,7 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import type { RefObject } from "react";
+import { SPLASH_ON_CLASS, whenSplashDone } from "@/lib/splash";
 
 const ENTRANCE_DEFAULTS: gsap.TweenVars = { ease: "power2.out" };
 const SLIDE_DISTANCE = 50;
@@ -92,7 +93,10 @@ export function useHeroEntranceAnimation(scopeRef: RefObject<HTMLElement | null>
       const startBadgeFloat = contextSafe!(() => startFloatLoop(FLOAT_LOOPS.badge));
       const startMiniFloat = contextSafe!(() => startFloatLoop(FLOAT_LOOPS.mini));
 
-      const tl = gsap.timeline({ defaults: ENTRANCE_DEFAULTS });
+      // Com a animacao de abertura na tela, a entrada nasce PAUSADA (ja no estado inicial, para nada piscar) e so
+      // comeca quando o splash sai. Sem splash, comeca na hora.
+      const splashActive = document.documentElement.classList.contains(SPLASH_ON_CLASS);
+      const tl = gsap.timeline({ defaults: ENTRANCE_DEFAULTS, paused: splashActive });
 
       tl.from("[data-anim='header']", { opacity: 0, y: -HEADER_RISE, duration: 0.6 })
         .from(
@@ -138,6 +142,8 @@ export function useHeroEntranceAnimation(scopeRef: RefObject<HTMLElement | null>
           { scale: 1.03, duration: 0.1, yoyo: true, repeat: 1 },
           "barsDone"
         );
+
+      return splashActive ? whenSplashDone(() => tl.play()) : undefined;
     },
     { scope: scopeRef }
   );

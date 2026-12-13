@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settleAnimations } from "./helpers/axe";
 import { gotoHydrated } from "./helpers/hydration";
 import { createOnboardedUser, newTestPrisma } from "./helpers/session";
 import { businessToday } from "./helpers/businessDate";
@@ -103,11 +104,21 @@ async function shown(page: Page, name: (tag: Tag) => string): Promise<Tag[]> {
 
 const optionTexts = (page: Page, selector: string) => page.locator(`${selector} option`).allTextContents();
 
+// Unica mensagem ignorada: o aviso do React em DESENVOLVIMENTO (o servidor de teste e o `next dev`) quando a medicao de
+// desempenho dos Server Components (performance.measure, cujo nome o React prefixa com um espaco de largura zero)
+// recebe um tempo negativo: o tempo vem do relogio do servidor convertido para o do navegador, e numa navegacao muito
+// rapida o fim da renderizacao do servidor cai antes da origem do tempo da pagina. Nao e erro do app e nao existe em
+// producao. A mensagem e comparada por inteiro (so o nome do componente varia): qualquer outra continua sendo erro.
+const REACT_DEV_NEGATIVE_TIMESTAMP = /^Failed to execute 'measure' on 'Performance': '\u200b?[\w$.]+(?: \[\w+\])?' cannot have a negative time stamp\.$/;
+
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message.slice(0, 200)));
+  const record = (text: string) => {
+    if (!REACT_DEV_NEGATIVE_TIMESTAMP.test(text)) errors.push(text.slice(0, 200));
+  };
+  page.on("pageerror", (error) => record(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text().slice(0, 200));
+    if (message.type() === "error") record(message.text());
   });
   return errors;
 }
@@ -205,6 +216,7 @@ test.describe("link salvo com periodo antigo ou desconhecido", () => {
 
 test.describe("acessibilidade", () => {
   async function scan(page: Page, label: string) {
+    await settleAnimations(page);
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect.soft(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 100)}`).join(" | ")}`), label).toEqual([]);
   }

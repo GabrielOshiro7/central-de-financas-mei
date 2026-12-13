@@ -8,7 +8,7 @@ export const COOKIES_NOTICE: LegalDocument = {
   title: "Cookies",
   version: COOKIES_VERSION,
   effectiveDate: LEGAL_EFFECTIVE_DATE,
-  intro: `Esta página lista os cookies e o armazenamento local que o ${SERVICE_NAME} usa no seu navegador.`,
+  intro: `Esta página lista os cookies e o armazenamento local que o ${SERVICE_NAME} usa no seu navegador. O site também usa o armazenamento de sessão do navegador (sessionStorage) para a animação de abertura, sem dados pessoais; ele é apagado quando você fecha a aba.`,
   sections: [
     {
       id: "o-que-sao",
@@ -16,7 +16,7 @@ export const COOKIES_NOTICE: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: "Cookies são pequenos arquivos de texto que o site grava no navegador. O armazenamento local (localStorage) é um espaço parecido, mantido só no seu navegador. Usamos os dois apenas para o funcionamento do Serviço e para lembrar as suas preferências.",
+          text: "Cookies são pequenos arquivos de texto que o site grava no navegador. O armazenamento local (localStorage) é um espaço parecido, mantido só no seu navegador. Usamos os dois apenas para o funcionamento do Serviço e para lembrar as suas preferências. O site também usa o armazenamento de sessão do navegador (sessionStorage) para a animação de abertura, sem dados pessoais; ele é apagado quando você fecha a aba.",
         },
       ],
     },

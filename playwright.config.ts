@@ -42,6 +42,9 @@ export default defineConfig({
       // producao a variavel e ignorada) - ver src/lib/legal/acceptance.ts. Por isso os usuarios criados
       // direto no banco pelos specs levam o aceite vigente (currentAcceptanceData).
       LEGAL_REACCEPT_FORCE: "1",
+      // Desliga a animacao de abertura em TODAS as telas dos testes (ela esconde a pagina por ~2 s). So o spec
+      // splash.spec.ts a religa, com o cookie `splash-test=on`. Em producao a variavel e ignorada (src/lib/splash.ts).
+      SPLASH_DISABLE: "1",
       // Explicitos: variaveis do processo vencem o .env que o `next dev` le.
       DATABASE_URL: process.env.DATABASE_URL!,
       APP_URL: BASE_URL,

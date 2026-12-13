@@ -1,0 +1,102 @@
+/*
+ * Animacao de abertura (splash). Todo o CSS dela mora aqui e e escopado a `.mw-splash` e a `html.splash-on`
+ * (a classe que o script de decisao do layout raiz poe antes da primeira pintura - src/lib/splash.ts). Sem a
+ * classe (ja viu, sem JavaScript, impressao) NADA aqui vale e a pagina nunca fica escondida. A logo
+ * (src/components/brand) NAO e alterada: o desenho e alcancado por seletor (os dois tracos do simbolo em
+ * `svg > g > path`, a barra em `svg > rect`, o nome em `svg > path`).
+ */
+
+/* Rolagem travada so enquanto o splash e visivel (a classe sai no comeco da saida, antes de a pagina aparecer). */
+html.splash-lock,
+html.splash-lock body {
+  overflow: hidden;
+}
+
+/* A pagina fica por baixo, escondida, ja renderizada (sem deslocamento de layout); aparece na saida. */
+html.splash-on body > :not(.mw-splash) {
+  opacity: 0;
+}
+
+.mw-splash {
+  /* Cores dos circulos (claro). O fundo e a cor de texto da logo vem dos tokens do tema (--background / --foreground). */
+  --splash-dot-1: #d9541e;
+  --splash-dot-2: #111111;
+  --splash-dot-3: #e3d8c6;
+  --splash-dot-4: #f0c3ac;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1000000;
+  /* O overlay vem no HTML do servidor: sem a classe (ja viu, sem JavaScript) ele nao existe na tela. */
+  display: none;
+  place-items: center;
+  overflow: hidden;
+  color: var(--foreground);
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+}
+
+html.splash-on .mw-splash {
+  display: grid;
+}
+
+[data-theme="dark"] .mw-splash {
+  --splash-dot-1: #d9541e;
+  --splash-dot-2: #3a3c42;
+  --splash-dot-3: #4a4c52;
+  --splash-dot-4: #8c4a2e;
+}
+
+/* As transicoes globais de cor (globals.css) nao entram no splash. */
+.mw-splash,
+.mw-splash * {
+  transition: none !important;
+}
+
+.mw-splash__bg {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+}
+
+.mw-splash__logo {
+  position: relative;
+  width: min(340px, 80vw);
+}
+
+.mw-splash__logo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Circulos solidos (sem degrade, blur nem sombra). Escondidos ate o componente assumir: ele define tamanho e posicao. */
+.mw-splash__dot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.mw-splash__dot[data-dot="0"] {
+  background: var(--splash-dot-1);
+}
+.mw-splash__dot[data-dot="1"] {
+  background: var(--splash-dot-2);
+}
+.mw-splash__dot[data-dot="2"] {
+  background: var(--splash-dot-3);
+}
+.mw-splash__dot[data-dot="3"] {
+  background: var(--splash-dot-4);
+}
+
+/* A barra cresce a partir do proprio centro. */
+.mw-splash__logo svg > rect {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settleAnimations } from "./helpers/axe";
 import { Prisma } from "@prisma/client";
 import { gotoHydrated } from "./helpers/hydration";
 import { createOnboardedUser, newTestPrisma } from "./helpers/session";
@@ -376,6 +377,7 @@ test.describe("Novo agendamento (popup)", () => {
       test.setTimeout(120_000);
       await context.addCookies([{ name: "theme", value: theme, url: baseURL! }]);
       const scan = async (label: string) => {
+        await settleAnimations(page);
         const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 140)} :: ${(n.failureSummary ?? "").replace(/\s+/g, " ").slice(0, 220)}`).join(" | ")}`), `${label} (${theme})`).toEqual([]);
       };
@@ -446,6 +448,7 @@ test.describe("axe na edição com o botão de pagamento inativo", () => {
       });
       await gotoHydrated(page, `/agenda/${appointment.id}/editar`);
       const scan = async (label: string) => {
+        await settleAnimations(page);
         const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 120)}`).join(" | ")}`), `${label} (${theme})`).toEqual([]);
       };

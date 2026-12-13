@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settleAnimations } from "./helpers/axe";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gotoHydrated } from "./helpers/hydration";
 import { openByOldUrl } from "./helpers/newAppointment";
@@ -60,6 +61,7 @@ async function newContext(browser: Browser, baseURL: string, theme: Theme, opts:
 }
 
 async function scan(page: Page, theme: Theme, pageLabel: string, state = "página") {
+  await settleAnimations(page);
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   scans++;
   for (const v of results.violations) {

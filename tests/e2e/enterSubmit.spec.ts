@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settleAnimations } from "./helpers/axe";
 import { gotoHydrated } from "./helpers/hydration";
 import { newTestPrisma } from "./helpers/session";
 import { assertTestDatabase, loadTestEnv } from "../testEnv";
@@ -281,6 +282,7 @@ test.describe("axe: botão mostrar/ocultar senha", () => {
         const page = await context.newPage();
         await gotoHydrated(page, path);
         const scan = async (state: string) => {
+          await settleAnimations(page);
           const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
           expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), `${path} ${theme} ${state}`).toEqual([]);
         };
